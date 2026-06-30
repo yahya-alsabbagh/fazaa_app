@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "508014821511",
+    "project_id": "fazaa-sspiq-433f2",
+    "storage_bucket": "fazaa-sspiq-433f2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:508014821511:android:dfcaebd96b049182a87822",
+        "android_client_info": {
+          "package_name": "com.antigravity.fazaa.fazaa_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhndC6E0URbD1_967aTT6OiycdwZQXCYo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
