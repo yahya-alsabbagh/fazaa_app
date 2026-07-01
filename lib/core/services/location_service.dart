@@ -66,18 +66,13 @@ class LocationService extends ChangeNotifier {
   /// Throws [LocationPermissionDeniedException] or
   /// [LocationPermissionPermanentlyDeniedException] on failure.
   Future<void> requestPermission() async {
-    // ── Web: skip unsupported APIs ────────────────────────────────
-    // On web, isLocationServiceEnabled() is not supported,
-    // and checkPermission() may return false positives.
-    // The browser will show its own permission prompt when
-    // getCurrentPosition() or getPositionStream() is called.
-    if (kIsWeb) return;
-
-    // ── Mobile/Desktop: full permission flow ─────────────────────
-    // 1. Check if GPS service is enabled at all
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      throw const GpsDisabledException();
+    // ── Mobile/Desktop/Web: full permission flow ─────────────────────
+    // 1. Check if GPS service is enabled (Skip on Web as it may be unsupported)
+    if (!kIsWeb) {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        throw const GpsDisabledException();
+      }
     }
 
     // 2. Check current permission status

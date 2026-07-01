@@ -39,8 +39,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
   StreamSubscription<QuerySnapshot>? _territoriesSub;
 
   // ── Mock player data ────────────────────────────────────
-  final String _playerName = 'أبو درع';
-  final int _powerLevel = 85;
+  String _playerName = 'لاعب';
+  int _powerLevel = 85;
 
   // ── H3 Hexagon Grid ──────────────────────────────────────
   final H3ServiceBase _h3Service = H3ServiceBase();
@@ -67,10 +67,23 @@ class _MainMapScreenState extends State<MainMapScreen> {
   Set<Marker> _markers = {};
   BitmapDescriptor? _blueDotMarker;
 
+  CameraPosition? _initialCamera;
+
   @override
   void initState() {
     super.initState();
-    _initCustomMarker();
+    
+    // Generate dynamic player name (e.g. لاعب 4821)
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+    final idNumber = 1000 + (uid.hashCode.abs() % 9000);
+    _playerName = 'لاعب $idNumber';
+
+    final pos = context.read<LocationService>().lastPosition;
+    _initialCamera = CameraPosition(
+      target: pos != null ? LatLng(pos.latitude, pos.longitude) : _baghdad,
+      zoom: 16.0,
+    );
+
     _startLocationTracking();
 
     // Listen to clan color changes and update map immediately
@@ -80,10 +93,6 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
     // Load territories from local storage first, THEN start Firestore listener
     _initTerritories();
-  }
-
-  Future<void> _initCustomMarker() async {
-    _blueDotMarker = await MarkerGenerator.createBlueDotMarker();
   }
 
   Future<void> _initTerritories() async {
@@ -176,18 +185,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
     _lastPosition = position;
 
-    // Update blue dot marker for current location
-    setState(() {
-      _markers = {
-        Marker(
-          markerId: const MarkerId('myLocation'),
-          position: LatLng(position.latitude, position.longitude),
-          icon: _blueDotMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-          anchor: const Offset(0.5, 0.5),
-          zIndex: 100,
-        ),
-      };
-    });
+    // We no longer use _markers for the blue dot, we use Circles in build()
 
     if (_googleMapController != null && !_isWarRoomMode) {
       _googleMapController?.animateCamera(
@@ -377,11 +375,11 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   Future<void> _locateMe() async {
     final locationService = context.read<LocationService>();
-    geo.Position? position = locationService.lastPosition;
+    geo.Position? position;
 
-    if (position == null) {
-      try {
-        position = await locationService.getCurrentPosition();
+    try {
+      // Force request a fresh GPS coordinate (triggers browser permission if needed)
+      position = await locationService.getCurrentPosition();
       } catch (e) {
         debugPrint('[MainMapScreen] _locateMe error: $e');
         if (mounted) {
@@ -812,25 +810,51 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Generate native Google Maps blue dot using a Circle
+    Set<Circle> locationCircles = {};
+    if (_lastPosition != null && !_isWarRoomMode) {
+      locationCircles.add(
+        Circle(
+          circleId: const CircleId('myLocationDot'),
+          center: LatLng(_lastPosition!.latitude, _lastPosition!.longitude),
+          radius: 12, // 12 meters
+          fillColor: Colors.blueAccent.withValues(alpha: 0.9),
+          strokeColor: Colors.white,
+          strokeWidth: 3,
+          zIndex: 100,
+        ),
+      );
+      // Accuracy halo
+      locationCircles.add(
+        Circle(
+          circleId: const CircleId('myLocationHalo'),
+          center: LatLng(_lastPosition!.latitude, _lastPosition!.longitude),
+          radius: _lastPosition!.accuracy > 12 ? _lastPosition!.accuracy : 40,
+          fillColor: Colors.blueAccent.withValues(alpha: 0.15),
+          strokeWidth: 0,
+          zIndex: 99,
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       body: Stack(
         children: [
           // ── Full-Screen Google Map ─────────
-          GoogleMap(
-            key: const ValueKey('googleMapWidget'),
-            style: darkMapStyle,
-            onMapCreated: _onMapCreated,
-            onTap: _onMapTap,
-            initialCameraPosition: const CameraPosition(
-              target: _baghdad,
-              zoom: 14.0,
-            ),
-            polygons: _polygons,
-            polylines: _polylines,
-            markers: _markers,
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
+          if (_initialCamera != null)
+            GoogleMap(
+              key: const ValueKey('googleMapWidget'),
+              style: darkMapStyle,
+              onMapCreated: _onMapCreated,
+              onTap: _onMapTap,
+              initialCameraPosition: _initialCamera!,
+              polygons: _polygons,
+              polylines: _polylines,
+              circles: locationCircles, // Use Circles for blue dot
+              markers: _markers, // Use markers for other things
+              myLocationEnabled: false, // Disabled to prevent conflict with our custom circle
+              myLocationButtonEnabled: false,
             compassEnabled: false,
             mapToolbarEnabled: false,
             zoomControlsEnabled: false,
