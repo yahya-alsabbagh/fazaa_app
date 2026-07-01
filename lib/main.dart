@@ -18,7 +18,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-    await FirebaseAuth.instance.signInAnonymously();
+    
+    // Wait for the auth state to restore from IndexedDB
+    final initialUser = await FirebaseAuth.instance.authStateChanges().first;
+    if (initialUser == null) {
+      await FirebaseAuth.instance.signInAnonymously();
+    }
   } catch (e) {
     debugPrint('[Fazaa] Firebase init failed: $e — continuing without auth.');
   }

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 import '../../core/services/location_service.dart';
 import '../../core/services/h3_service_interface.dart';
@@ -14,6 +16,7 @@ import '../../core/services/clan_service.dart';
 import '../../core/services/territory_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/map_style.dart';
+import '../../core/utils/marker_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 
@@ -52,16 +55,22 @@ class _MainMapScreenState extends State<MainMapScreen> {
   bool _isWarRoomMode = false;
 
   // ── Captured Territories (Phase 7.0) ────────────────────────────────────
-  final Set<BigInt> _capturedTerritories = {};
+  final Map<BigInt, String> _capturedTerritories = {};
+  bool _localTerritoriesLoaded = false;
   
   // ── Cooldown & Glow Effects (Phase 8.0) ─────────────────────────────────
   bool _isCooldownActive = false;
   int _cooldownSeconds = 0;
   BigInt? _glowingHexagon;
 
+  // ── Location marker ─────────────────────────────────────────────────────
+  Set<Marker> _markers = {};
+  BitmapDescriptor? _blueDotMarker;
+
   @override
   void initState() {
     super.initState();
+    _initCustomMarker();
     _startLocationTracking();
 
     // Listen to clan color changes and update map immediately
@@ -69,46 +78,70 @@ class _MainMapScreenState extends State<MainMapScreen> {
       context.read<ClanService>().addListener(_onClanColorChanged);
     });
 
-    // ── Live listen to captured territories from Firebase
+    // Load territories from local storage first, THEN start Firestore listener
+    _initTerritories();
+  }
+
+  Future<void> _initCustomMarker() async {
+    _blueDotMarker = await MarkerGenerator.createBlueDotMarker();
+  }
+
+  Future<void> _initTerritories() async {
+    // 1. Load local data first (always works)
+    await _loadLocalTerritories();
+    _localTerritoriesLoaded = true;
+
+    // 2. Then start Firestore listener (optional sync)
     _territoriesSub = FirebaseFirestore.instance
         .collection('territories')
         .snapshots()
         .listen((snapshot) {
       if (!mounted) return;
       
-      setState(() {
-        _capturedTerritories.clear();
-        int userTerritoryCount = 0;
-        final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-        
-        for (var doc in snapshot.docs) {
-          // Document ID is the HexIndex String, we parse it back to BigInt
-          try {
-            final hexInt = BigInt.parse(doc.id, radix: 16);
-            _capturedTerritories.add(hexInt);
-            
-            // Count territories owned by Current User
-            if (currentUserId != null && doc.data()['ownerId'] == currentUserId) {
-               userTerritoryCount++;
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      int userTerritoryCount = 0;
+      
+      // Merge Firestore data INTO local data (don't clear local!)
+      for (var doc in snapshot.docs) {
+        try {
+          final hexInt = BigInt.parse(doc.id, radix: 16);
+          final String ownerId = doc.data()['ownerId'] as String? ?? '';
+          _capturedTerritories[hexInt] = ownerId;
+          
+          if (currentUserId != null && ownerId == currentUserId) {
+             userTerritoryCount++;
+          }
+        } catch (e) {
+          debugPrint('[MainMapScreen] Error parsing hexIndex: ${doc.id}');
+        }
+      }
+      
+      // Also count local-only territories
+      if (currentUserId != null) {
+        for (var entry in _capturedTerritories.entries) {
+          if (entry.value == currentUserId) {
+            final hexStr = entry.key.toRadixString(16).toUpperCase();
+            final alreadyCounted = snapshot.docs.any((d) => d.id == hexStr);
+            if (!alreadyCounted) {
+              userTerritoryCount++;
             }
-          } catch (e) {
-            debugPrint('[MainMapScreen] Error parsing hexIndex: ${doc.id}');
           }
         }
-        
-        // Update the shared TerritoryService Provider
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              context.read<TerritoryService>().updateCount(userTerritoryCount);
-            }
-        });
+      }
+
+      setState(() {});
+      
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            context.read<TerritoryService>().updateCount(userTerritoryCount);
+          }
       });
       
       if (_lastPosition != null) {
         _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
       }
     }, onError: (e) {
-      debugPrint('[MainMapScreen] Error listening to territories: $e');
+      debugPrint('[MainMapScreen] Firestore listen error (using local data): $e');
     });
   }
 
@@ -130,6 +163,20 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   Future<void> _onPositionUpdate(geo.Position position) async {
     _lastPosition = position;
+
+    // Update blue dot marker for current location
+    setState(() {
+      _markers = {
+        Marker(
+          markerId: const MarkerId('myLocation'),
+          position: LatLng(position.latitude, position.longitude),
+          icon: _blueDotMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          anchor: const Offset(0.5, 0.5),
+          zIndex: 100,
+        ),
+      };
+    });
+
     if (_googleMapController != null && !_isWarRoomMode) {
       _googleMapController?.animateCamera(
         CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)),
@@ -156,9 +203,9 @@ class _MainMapScreenState extends State<MainMapScreen> {
       _isBgGridInitialized = true;
     }
     
-    // To maintain similar logic, we build bg grids first
+    // 1. Background grid (VERY subtle, almost invisible)
     final bgIndices = _h3Service.getHexagonsInRadius(
-        h3Index, 10); // Radius 10 is ~331 hexagons (good sweetspot)
+        h3Index, 10); // Radius 10 is ~331 hexagons
 
     for (final index in bgIndices) {
       final boundary = _h3Service.getHexagonBoundary(index);
@@ -166,22 +213,48 @@ class _MainMapScreenState extends State<MainMapScreen> {
           .map((ll.LatLng p) => LatLng(p.latitude, p.longitude))
           .toList();
 
-      newPolygons.add(Polygon(
-        polygonId: PolygonId('bg_$index'),
-        points: positions,
-        fillColor: const Color(0xFF00FFFF).withValues(alpha: 0.05), // Neon Cyan Ghost-Grid (reduced from 0.15)
-        strokeWidth: 0,
-      ));
+      // Check if this bg hex is captured
+      final String? bgOwnerId = _capturedTerritories[index];
+      final bool bgIsCaptured = bgOwnerId != null;
+      final currentUid = FirebaseAuth.instance.currentUser?.uid;
+      final bool bgIsMine = bgIsCaptured && bgOwnerId == currentUid;
 
-      newPolylines.add(Polyline(
-        polylineId: PolylineId('bg_border_$index'),
-        points: [...positions, positions.first], // Close the loop
-        color: const Color(0xFF00FFFF).withValues(alpha: 0.15), // Neon Cyan Ghost-Grid (reduced from 0.35)
-        width: 2, // Ghost-Grid
-      ));
+      if (bgIsCaptured) {
+        // Show captured territories even in background with distinct color
+        newPolygons.add(Polygon(
+          polygonId: PolygonId('bg_$index'),
+          points: positions,
+          fillColor: bgIsMine 
+            ? const Color(0xFFFFD700).withValues(alpha: 0.30) // YELLOW for mine
+            : Colors.redAccent.withValues(alpha: 0.20), // Red for enemy
+          strokeWidth: 0,
+        ));
+        newPolylines.add(Polyline(
+          polylineId: PolylineId('bg_border_$index'),
+          points: [...positions, positions.first],
+          color: bgIsMine 
+            ? const Color(0xFFFFD700).withValues(alpha: 0.6)
+            : Colors.redAccent.withValues(alpha: 0.4),
+          width: 2,
+        ));
+      } else {
+        // Uncaptured background - very subtle
+        newPolygons.add(Polygon(
+          polygonId: PolygonId('bg_$index'),
+          points: positions,
+          fillColor: const Color(0xFF00FFFF).withValues(alpha: 0.02),
+          strokeWidth: 0,
+        ));
+        newPolylines.add(Polyline(
+          polylineId: PolylineId('bg_border_$index'),
+          points: [...positions, positions.first],
+          color: const Color(0xFF00FFFF).withValues(alpha: 0.08),
+          width: 1,
+        ));
+      }
     }
 
-    // 2. Active Area (Top Layer)
+    // 2. Active Area (Top Layer) - hexagons you can interact with
     final activeIndices =
         _h3Service.getHexagonsInRadius(h3Index, 2); // 19 hexes
 
@@ -191,15 +264,12 @@ class _MainMapScreenState extends State<MainMapScreen> {
           .map((ll.LatLng p) => LatLng(p.latitude, p.longitude))
           .toList();
 
-      final isCaptured = _capturedTerritories.contains(index);
-      Color clanColor = const Color(0xFF00FFFF);
-      if (mounted) {
-        clanColor = context.read<ClanService>().clanColor;
-      }
+      final String? ownerId = _capturedTerritories[index];
+      final isCaptured = ownerId != null;
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      final isMine = isCaptured && ownerId == currentUserId;
       
-      final fillColor = isCaptured ? clanColor : const Color(0xFF00FFFF);
-
-      // We remove the background poly explicitly so we can override it clearly with new ID
+      // We remove the background poly explicitly so we can override it
       newPolygons.removeWhere((p) => p.polygonId.value == 'bg_$index');
       newPolylines.removeWhere((p) => p.polylineId.value == 'bg_border_$index');
 
@@ -210,13 +280,26 @@ class _MainMapScreenState extends State<MainMapScreen> {
       double polygonStrokeWidth;
       
       if (isGlowing) {
-        polygonFillColor = Colors.white.withValues(alpha: 0.85); // Increased Glow
+        polygonFillColor = Colors.white.withValues(alpha: 0.85);
         polygonStrokeColor = Colors.white;
-        polygonStrokeWidth = 5.0; // Thicker border
+        polygonStrokeWidth = 5.0;
       } else {
-        polygonFillColor = fillColor.withValues(alpha: isCaptured ? 0.25 : 0.15); // Bright Active (reduced from 0.45 and 0.35)
-        polygonStrokeColor = isCaptured ? fillColor : fillColor.withValues(alpha: 0.5);
-        polygonStrokeWidth = isCaptured ? 2.0 : 1.0;
+        if (isMine) {
+          // ★ MY TERRITORY = BRIGHT YELLOW ★
+          polygonFillColor = const Color(0xFFFFD700).withValues(alpha: 0.45);
+          polygonStrokeColor = const Color(0xFFFFD700);
+          polygonStrokeWidth = 3.0;
+        } else if (isCaptured) {
+          // Enemy territory = Red
+          polygonFillColor = Colors.redAccent.withValues(alpha: 0.35);
+          polygonStrokeColor = Colors.redAccent;
+          polygonStrokeWidth = 2.0;
+        } else {
+          // Empty active area = subtle white outline (your range)
+          polygonFillColor = Colors.white.withValues(alpha: 0.03);
+          polygonStrokeColor = Colors.white.withValues(alpha: 0.25);
+          polygonStrokeWidth = 1.0;
+        }
       }
 
       newPolygons.add(Polygon(
@@ -366,13 +449,34 @@ class _MainMapScreenState extends State<MainMapScreen> {
     }
 
     // Check if already captured
-    if (_capturedTerritories.contains(tappedH3Index)) {
-      // Show abandon confirmation UI
-      showModalBottomSheet(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => _buildAbandonBottomSheet(tappedH3Index),
-      );
+    if (_capturedTerritories.containsKey(tappedH3Index)) {
+      final ownerId = _capturedTerritories[tappedH3Index];
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      
+      if (ownerId == currentUserId) {
+        // It's mine, show abandon UI
+        showModalBottomSheet(
+          context: context,
+          backgroundColor: Colors.transparent,
+          builder: (ctx) => _buildAbandonBottomSheet(tappedH3Index),
+        );
+      } else {
+        // It's an enemy's territory!
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'هذه المنطقة محتلة من قبل لاعب آخر! الهجوم غير متاح بعد.',
+                style: TextStyle(fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+              ),
+              backgroundColor: AppTheme.cyberRed,
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
       return;
     }
 
@@ -386,23 +490,68 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   Future<void> _captureHexagon(BigInt hexIndexBigInt) async {
     final hexIndex = hexIndexBigInt.toRadixString(16).toUpperCase();
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? 'guest_${DateTime.now().millisecondsSinceEpoch}';
+    
+    // 1. Save locally FIRST (always works)
+    _capturedTerritories[hexIndexBigInt] = currentUserId;
+    await _saveLocalTerritories();
+    
+    // 2. Try Firestore (may fail if rules block it — that's OK)
     try {
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? 'unknown_user';
-      // Mally phase: Assume 'no_clan' until clan creation logic is fully implemented.
-      final String clanId = 'no_clan';
-      
       await FirebaseFirestore.instance.collection('territories').doc(hexIndex).set({
         'ownerId': currentUserId,
-        'clanId': clanId,
+        'clanId': 'no_clan',
         'playerId': currentUserId,
         'capturedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-
-      // Start the Cooldown immediately
-      _startCooldown(hexIndexBigInt);
-
+      debugPrint('[MainMapScreen] Territory $hexIndex saved to Firestore ✓');
     } catch (e) {
-      debugPrint('[MainMapScreen] Error capturing hexagon: $e');
+      debugPrint('[MainMapScreen] Firestore write failed (data saved locally): $e');
+    }
+
+    // Start the Cooldown immediately
+    _startCooldown(hexIndexBigInt);
+  }
+
+  // ── Local Storage Methods ────────────────────────────────────
+  Future<void> _loadLocalTerritories() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? data = prefs.getString('captured_territories');
+      if (data != null && data.isNotEmpty) {
+        final Map<String, dynamic> decoded = jsonDecode(data);
+        for (var entry in decoded.entries) {
+          try {
+            final hexInt = BigInt.parse(entry.key, radix: 16);
+            _capturedTerritories[hexInt] = entry.value as String;
+          } catch (e) {
+            debugPrint('[MainMapScreen] Error parsing local territory: ${entry.key}');
+          }
+        }
+        debugPrint('[MainMapScreen] Loaded ${_capturedTerritories.length} territories from local storage ✓');
+        if (mounted) {
+          setState(() {});
+          if (_lastPosition != null) {
+            _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[MainMapScreen] Error loading local territories: $e');
+    }
+  }
+
+  Future<void> _saveLocalTerritories() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final Map<String, String> toSave = {};
+      for (var entry in _capturedTerritories.entries) {
+        toSave[entry.key.toRadixString(16).toUpperCase()] = entry.value;
+      }
+      await prefs.setString('captured_territories', jsonEncode(toSave));
+      debugPrint('[MainMapScreen] Saved ${toSave.length} territories to local storage ✓');
+    } catch (e) {
+      debugPrint('[MainMapScreen] Error saving local territories: $e');
     }
   }
 
@@ -456,10 +605,18 @@ class _MainMapScreenState extends State<MainMapScreen> {
   }
 
   Future<void> _abandonHexagon(String hexIndex) async {
+    // 1. Remove locally FIRST
+    try {
+      final hexInt = BigInt.parse(hexIndex, radix: 16);
+      _capturedTerritories.remove(hexInt);
+    } catch (_) {}
+    await _saveLocalTerritories();
+    
+    // 2. Try Firestore
     try {
       await FirebaseFirestore.instance.collection('territories').doc(hexIndex).delete();
     } catch (e) {
-      debugPrint('[MainMapScreen] Error abandoning hexagon: $e');
+      debugPrint('[MainMapScreen] Firestore delete failed (removed locally): $e');
     }
   }
 
@@ -516,12 +673,15 @@ class _MainMapScreenState extends State<MainMapScreen> {
                 child: const Text('إلغاء'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  setState(() {
-                    _capturedTerritories.add(index);
-                  });
-                  if (_lastPosition != null) {
+                  onPressed: () async {
+                    Navigator.pop(context); // Close bottom sheet
+                    
+                    // Optimistic update
+                    setState(() {
+                      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? 'unknown';
+                      _capturedTerritories[index] = currentUserId;
+                    });
+                    if (_lastPosition != null) {
                     _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
                   }
                   
@@ -600,12 +760,14 @@ class _MainMapScreenState extends State<MainMapScreen> {
                 child: const Text('إلغاء'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  setState(() {
-                    _capturedTerritories.remove(index);
-                  });
-                  if (_lastPosition != null) {
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    
+                    // Optimistic update
+                    setState(() {
+                      _capturedTerritories.remove(index);
+                    });
+                    if (_lastPosition != null) {
                     _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
                   }
                   
@@ -652,8 +814,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
             ),
             polygons: _polygons,
             polylines: _polylines,
-            // Web guards: these features are not supported on web
-            myLocationEnabled: !kIsWeb,
+            markers: _markers,
+            myLocationEnabled: true,
             myLocationButtonEnabled: false,
             compassEnabled: false,
             mapToolbarEnabled: false,

@@ -100,3 +100,20 @@ flutter run -d chrome
 
 # الموبايل (بعد إصلاح Java)
 flutter run
+
+==========================================
+
+http://localhost:8082
+
+# 1. تنظيف المشروع من الملفات المؤقتة القديمة
+flutter clean
+
+# 2. جلب وتحديث المكتبات
+flutter pub get
+
+# 3. بناء نسخة الويب من جديد
+flutter build web
+
+# 4. تشغيل اللعبة
+python server.py  # أو flutter run -d chrome
+
