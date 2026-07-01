@@ -1,8 +1,12 @@
 @echo off
 echo =======================================
-echo 1. Building the Flutter Web Version...
 echo =======================================
 call flutter build web --release
+
+echo =======================================
+echo Adding .nojekyll to prevent GitHub Pages issues
+echo =======================================
+type nul > build\web\.nojekyll
 
 echo =======================================
 echo 2. Pushing Updates to GitHub...

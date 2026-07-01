@@ -2,8 +2,14 @@
 <html dir="rtl" lang="ar">
 
 <head>
-  <base href="/">
-
+  <!-- Fix for GitHub Pages: Dynamic Base Href -->
+  <script>
+    const base = document.createElement('base');
+    base.href = window.location.pathname.endsWith('/') 
+        ? window.location.pathname 
+        : window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/') + 1);
+    document.head.appendChild(base);
+  </script>
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -23,8 +29,8 @@
   <title>فزعة — Fazaa</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- H3 Hexagonal Grid — LOCAL (no CDN) -->
-  <script src="assets/js/h3-js.min.js"></script>
+  <!-- H3 Hexagonal Grid — Using CDN to avoid path issues on GitHub Pages -->
+  <script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"></script>
 
   <!-- Google Maps JavaScript API — Loading in keyless (degraded) mode for development -->
   <script src="https://maps.googleapis.com/maps/api/js?v=3.exp"></script>

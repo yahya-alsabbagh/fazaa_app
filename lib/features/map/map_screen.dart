@@ -162,6 +162,18 @@ class _MainMapScreenState extends State<MainMapScreen> {
   }
 
   Future<void> _onPositionUpdate(geo.Position position) async {
+    // Throttle on web to prevent WebGL crash from noisy GPS
+    if (kIsWeb && _lastPosition != null) {
+      final distance = geo.Geolocator.distanceBetween(
+        _lastPosition!.latitude,
+        _lastPosition!.longitude,
+        position.latitude,
+        position.longitude,
+      );
+      // Ignore updates less than 5 meters apart on Web to save CPU/Memory
+      if (distance < 5.0) return;
+    }
+
     _lastPosition = position;
 
     // Update blue dot marker for current location
@@ -204,8 +216,10 @@ class _MainMapScreenState extends State<MainMapScreen> {
     }
     
     // 1. Background grid (VERY subtle, almost invisible)
+    // Reduce radius drastically on Web to prevent mobile browser memory crash (WebGL limits)
+    final bgRadius = kIsWeb ? 2 : 10; 
     final bgIndices = _h3Service.getHexagonsInRadius(
-        h3Index, 10); // Radius 10 is ~331 hexagons
+        h3Index, bgRadius);
 
     for (final index in bgIndices) {
       final boundary = _h3Service.getHexagonBoundary(index);
