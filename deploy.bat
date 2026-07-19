@@ -1,25 +1,15 @@
 @echo off
 echo =======================================
+echo 1. Building Web App...
 echo =======================================
 call flutter build web --release
 
 echo =======================================
-echo Adding .nojekyll to prevent GitHub Pages issues
+echo 2. Pushing Updates to Firebase Hosting...
 echo =======================================
-type nul > build\web\.nojekyll
+call firebase deploy --only hosting
 
 echo =======================================
-echo 2. Pushing Updates to GitHub...
-echo =======================================
-cd build\web
-git add .
-git commit -m "Auto Update: %date% %time%"
-git push origin main
-
-echo =======================================
-echo 3. Returning to Root Directory...
-echo =======================================
-cd ..\..
-
 echo Done! The game link will be updated in 1-2 minutes.
+echo =======================================
 pause
