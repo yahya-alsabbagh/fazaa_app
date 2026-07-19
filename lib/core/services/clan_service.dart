@@ -15,6 +15,7 @@ class ClanService extends ChangeNotifier {
   int _userLevel = 1;
   
   bool _isInit = false;
+  String _playerName = 'لاعب';
 
   Color get clanColor => _clanColor;
   String get clanName => _clanName;
@@ -23,6 +24,7 @@ class ClanService extends ChangeNotifier {
   int get userGold => _userGold;
   int get userLevel => _userLevel;
   bool get isInit => _isInit;
+  String get playerName => _playerName;
 
   Future<void> init() async {
     // 1. Listen to Auth State
@@ -41,7 +43,10 @@ class ClanService extends ChangeNotifier {
     notifyListeners();
   }
 
+  String? _currentUid;
+
   void _listenToUserDoc(String uid) {
+    _currentUid = uid;
     FirebaseFirestore.instance
         .collection('users')
         .doc(uid)
@@ -51,6 +56,11 @@ class ClanService extends ChangeNotifier {
         final data = snapshot.data() as Map<String, dynamic>;
         _userGold = data['gold'] ?? 450;
         _userLevel = data['level'] ?? 10;
+        if (data.containsKey('playerName')) {
+          _playerName = data['playerName'];
+        } else if (_playerName == 'لاعب') {
+          _playerName = 'لاعب_${1000 + (uid.hashCode.abs() % 9000)}';
+        }
         
         final String? newClanId = data['clanId'];
         
@@ -68,16 +78,61 @@ class ClanService extends ChangeNotifier {
         }
         notifyListeners();
       } else {
-        // Create initial user doc if missing
-        FirebaseFirestore.instance.collection('users').doc(uid).set({
-          'gold': 450,
-          'level': 10,
-          'clanId': null,
-        }, SetOptions(merge: true));
+        // Create initial user doc with sequential ID
+        _createInitialUser(uid);
       }
-    }, onError: (e) {
+    }, onError: (e) async {
       debugPrint('[ClanService] Error listening to user doc: $e');
+      if (e is FirebaseException && (e.code == 'permission-denied' || e.code == 'unauthenticated')) {
+        debugPrint('[ClanService] Auth invalid or deleted. Signing out to recover...');
+        await FirebaseAuth.instance.signOut();
+        await FirebaseAuth.instance.signInAnonymously();
+      }
     });
+  }
+
+  Future<void> _createInitialUser(String uid) async {
+    final counterRef = FirebaseFirestore.instance.collection('system').doc('counters');
+    
+    try {
+      final int newId = await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final counterSnap = await transaction.get(counterRef);
+        int currentCount = 1000;
+        if (counterSnap.exists) {
+          final data = counterSnap.data() as Map<String, dynamic>?;
+          currentCount = data?['userCount'] ?? 1000;
+        }
+        transaction.set(counterRef, {'userCount': currentCount + 1}, SetOptions(merge: true));
+        return currentCount;
+      });
+
+      _playerName = 'لاعب_$newId';
+      notifyListeners(); // Update UI immediately
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'playerId': uid.length > 8 ? uid.substring(0, 8) : uid,
+        'playerName': _playerName,
+        'gold': 450,
+        'level': 10,
+        'clanId': null,
+        'clanName': '',
+      }, SetOptions(merge: true));
+      
+    } catch (e) {
+      debugPrint('[ClanService] Error creating user: $e');
+      // Fallback
+      _playerName = 'لاعب_${1000 + (uid.hashCode.abs() % 9000)}';
+      notifyListeners(); // Update UI immediately
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'playerId': uid.length > 8 ? uid.substring(0, 8) : uid,
+        'playerName': _playerName,
+        'gold': 450,
+        'level': 10,
+        'clanId': null,
+        'clanName': '',
+      }, SetOptions(merge: true));
+    }
   }
 
   void _listenToClanDoc(String clanDocId) {
@@ -91,7 +146,13 @@ class ClanService extends ChangeNotifier {
         _clanName = data['name'] ?? '';
         final int colorValue = data['color'] ?? AppTheme.cyberRed.toARGB32();
         _clanColor = Color(colorValue);
-        
+        // Update clan name in user document to sync with Firestore
+        if (_currentUid != null && _clanName.isNotEmpty) {
+          FirebaseFirestore.instance.collection('users').doc(_currentUid).set({
+            'clanName': _clanName,
+          }, SetOptions(merge: true));
+        }
+
         // Members list listening can be done here or in UI
         notifyListeners();
       }

@@ -21,7 +21,15 @@ Future<void> main() async {
     
     // Wait for the auth state to restore from IndexedDB
     final initialUser = await FirebaseAuth.instance.authStateChanges().first;
-    if (initialUser == null) {
+    if (initialUser != null) {
+      try {
+        await initialUser.reload();
+      } catch (e) {
+        debugPrint('[Fazaa] User token invalid (deleted from console). Signing out...');
+        await FirebaseAuth.instance.signOut();
+        await FirebaseAuth.instance.signInAnonymously();
+      }
+    } else {
       await FirebaseAuth.instance.signInAnonymously();
     }
   } catch (e) {

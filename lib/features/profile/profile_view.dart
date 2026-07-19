@@ -5,7 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/territory_service.dart';
+import '../../core/services/clan_service.dart';
 import 'settings_screen.dart';
+
+import 'package:firebase_auth/firebase_auth.dart';
 
 class StatusCard extends StatefulWidget {
   final String playerName;
@@ -108,37 +111,32 @@ class _StatusCardState extends State<StatusCard> {
   }
 
   void _showProfileSheet() {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (context) {
-        final sheetHeight = MediaQuery.of(context).size.height * 0.66;
-        
         return BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            height: sheetHeight,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: const Border(
-                top: BorderSide(color: AppTheme.neonCyan, width: 2),
-                left: BorderSide(color: AppTheme.neonCyan, width: 2),
-                right: BorderSide(color: AppTheme.neonCyan, width: 2),
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.all(16),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 400),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: AppTheme.neonCyan, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.neonCyan.withValues(alpha: 0.2),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                  ),
+                ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.neonCyan.withValues(alpha: 0.2),
-                  blurRadius: 20,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
               children: [
                 // Header Row
                 Directionality(
@@ -233,7 +231,7 @@ class _StatusCardState extends State<StatusCard> {
                             const SizedBox(height: 8),
                             // ID & Clan
                             Text(
-                              'ID: #IRQ-77  |  العشيرة: غير محدد',
+                              'ID: ${FirebaseAuth.instance.currentUser?.uid.substring(0, 8) ?? "Unknown"}  |  العشيرة: ${context.watch<ClanService>().clanName.isNotEmpty ? context.watch<ClanService>().clanName : "غير محدد"}',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: Colors.white70,
                                   ),
@@ -318,7 +316,7 @@ class _StatusCardState extends State<StatusCard> {
             ),
             ),
           ),
-        );
+        ));
       },
     );
   }

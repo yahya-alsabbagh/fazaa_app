@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:provider/provider.dart';
@@ -37,6 +38,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
   // ── Location Stream ─────────────────────────────────────
   StreamSubscription<geo.Position>? _locationSub;
   StreamSubscription<QuerySnapshot>? _territoriesSub;
+  StreamSubscription<QuerySnapshot>? _usersSub;
 
   // ── Mock player data ────────────────────────────────────
   String _playerName = 'لاعب';
@@ -49,6 +51,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
   // Managers
   Set<Polygon> _polygons = {};
   Set<Polyline> _polylines = {};
+  Set<Circle> _circles = {};
 
   bool _isBgGridInitialized = false;
   geo.Position? _lastPosition;
@@ -68,15 +71,29 @@ class _MainMapScreenState extends State<MainMapScreen> {
   BitmapDescriptor? _blueDotMarker;
 
   CameraPosition? _initialCamera;
+  String _currentUserId = 'unknown';
+
+  Future<void> _initUserId() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _currentUserId = user.uid;
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      String? guestId = prefs.getString('guest_user_id');
+      if (guestId == null) {
+        guestId = 'guest_${DateTime.now().millisecondsSinceEpoch}';
+        await prefs.setString('guest_user_id', guestId);
+      }
+      _currentUserId = guestId;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _initUserId();
     
-    // Generate dynamic player name (e.g. لاعب 4821)
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
-    final idNumber = 1000 + (uid.hashCode.abs() % 9000);
-    _playerName = 'لاعب $idNumber';
+    // Player name is now handled dynamically by ClanService via context.watch
 
     final pos = context.read<LocationService>().lastPosition;
     _initialCamera = CameraPosition(
@@ -96,21 +113,20 @@ class _MainMapScreenState extends State<MainMapScreen> {
   }
 
   Future<void> _initTerritories() async {
-    // 1. Load local data first (always works)
-    await _loadLocalTerritories();
     _localTerritoriesLoaded = true;
 
-    // 2. Then start Firestore listener (optional sync)
     _territoriesSub = FirebaseFirestore.instance
         .collection('territories')
         .snapshots()
         .listen((snapshot) {
       if (!mounted) return;
       
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      final currentUserId = _currentUserId;
       int userTerritoryCount = 0;
       
-      // Merge Firestore data INTO local data (don't clear local!)
+      // CLEAR local memory to ensure Firebase is the absolute source of truth!
+      _capturedTerritories.clear();
+      
       for (var doc in snapshot.docs) {
         try {
           final hexInt = BigInt.parse(doc.id, radix: 16);
@@ -125,19 +141,6 @@ class _MainMapScreenState extends State<MainMapScreen> {
         }
       }
       
-      // Also count local-only territories
-      if (currentUserId != null) {
-        for (var entry in _capturedTerritories.entries) {
-          if (entry.value == currentUserId) {
-            final hexStr = entry.key.toRadixString(16).toUpperCase();
-            final alreadyCounted = snapshot.docs.any((d) => d.id == hexStr);
-            if (!alreadyCounted) {
-              userTerritoryCount++;
-            }
-          }
-        }
-      }
-
       setState(() {});
       
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -152,6 +155,28 @@ class _MainMapScreenState extends State<MainMapScreen> {
     }, onError: (e) {
       debugPrint('[MainMapScreen] Firestore listen error (using local data): $e');
     });
+
+    // Garbage Collector: Auto-delete territories if their owner is deleted from the 'users' collection
+    _usersSub = FirebaseFirestore.instance.collection('users').snapshots().listen((snapshot) async {
+      if (!mounted) return;
+      
+      final validUsers = snapshot.docs.map((d) => d.id).toSet();
+      
+      // Find orphaned territories
+      final orphanedHexes = _capturedTerritories.entries
+          .where((entry) => !validUsers.contains(entry.value))
+          .toList();
+
+      for (var entry in orphanedHexes) {
+        final hexDocId = entry.key.toRadixString(16).toUpperCase();
+        try {
+          await FirebaseFirestore.instance.collection('territories').doc(hexDocId).delete();
+          debugPrint('[GarbageCollector] Auto-deleted orphaned territory $hexDocId for deleted user ${entry.value}');
+        } catch(e) {
+          debugPrint('[GarbageCollector] Error deleting orphaned territory: $e');
+        }
+      }
+    });
   }
 
   void _onClanColorChanged() {
@@ -164,6 +189,11 @@ class _MainMapScreenState extends State<MainMapScreen> {
     final locationService = context.read<LocationService>();
     try {
       await locationService.requestPermission();
+      
+      // Force fetch initial location to make dot appear instantly
+      final pos = await locationService.getCurrentPosition();
+      _onPositionUpdate(pos);
+      
       _locationSub = locationService.positionStream.listen(_onPositionUpdate);
     } catch (e) {
       debugPrint('[MainMapScreen] Location error: $e');
@@ -179,13 +209,23 @@ class _MainMapScreenState extends State<MainMapScreen> {
         position.latitude,
         position.longitude,
       );
-      // Ignore updates less than 5 meters apart on Web to save CPU/Memory
-      if (distance < 5.0) return;
+      // Ignore updates less than 1 meter apart on Web to save CPU/Memory
+      if (distance < 1.0) return;
     }
 
     _lastPosition = position;
 
-    // We no longer use _markers for the blue dot, we use Circles in build()
+    // Use Marker for the blue dot to ensure it renders above polygons
+    setState(() {
+      _markers = {
+        Marker(
+          markerId: const MarkerId('my_location'),
+          position: LatLng(position.latitude, position.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan),
+          zIndex: 100, // Top layer
+        )
+      };
+    });
 
     if (_googleMapController != null && !_isWarRoomMode) {
       _googleMapController?.animateCamera(
@@ -228,7 +268,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
       // Check if this bg hex is captured
       final String? bgOwnerId = _capturedTerritories[index];
       final bool bgIsCaptured = bgOwnerId != null;
-      final currentUid = FirebaseAuth.instance.currentUser?.uid;
+      final currentUid = _currentUserId;
       final bool bgIsMine = bgIsCaptured && bgOwnerId == currentUid;
 
       if (bgIsCaptured) {
@@ -278,7 +318,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
       final String? ownerId = _capturedTerritories[index];
       final isCaptured = ownerId != null;
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      final currentUserId = _currentUserId;
       final isMine = isCaptured && ownerId == currentUserId;
       
       // We remove the background poly explicitly so we can override it
@@ -308,8 +348,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
           polygonStrokeWidth = 2.0;
         } else {
           // Empty active area = subtle white outline (your range)
-          polygonFillColor = Colors.white.withValues(alpha: 0.03);
-          polygonStrokeColor = Colors.white.withValues(alpha: 0.25);
+          polygonFillColor = AppTheme.neonCyan.withValues(alpha: 0.03);
+          polygonStrokeColor = AppTheme.neonCyan.withValues(alpha: 0.25);
           polygonStrokeWidth = 1.0;
         }
       }
@@ -342,6 +382,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
   void dispose() {
     _locationSub?.cancel();
     _territoriesSub?.cancel();
+    _usersSub?.cancel();
+    _googleMapController?.dispose();
     context.read<ClanService>().removeListener(_onClanColorChanged);
     super.dispose();
   }
@@ -361,6 +403,15 @@ class _MainMapScreenState extends State<MainMapScreen> {
       );
     } else {
       if (position != null) {
+        // If we are already near the target, do nothing.
+        if (_lastPosition != null) {
+          final dist = geo.Geolocator.distanceBetween(
+            _lastPosition!.latitude, _lastPosition!.longitude,
+            position.latitude, position.longitude
+          );
+          if (dist < 5.0) return; // Already there
+        }
+        
         _googleMapController?.animateCamera(
           CameraUpdate.newCameraPosition(
             CameraPosition(
@@ -380,24 +431,23 @@ class _MainMapScreenState extends State<MainMapScreen> {
     try {
       // Force request a fresh GPS coordinate (triggers browser permission if needed)
       position = await locationService.getCurrentPosition();
-      } catch (e) {
-        debugPrint('[MainMapScreen] _locateMe error: $e');
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'تعذر تحديد الموقع، تفقد خدمة الـ GPS وصلاحيات الموقع',
-                style: TextStyle(fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              backgroundColor: AppTheme.cyberRed,
-              duration: Duration(seconds: 3),
-              behavior: SnackBarBehavior.floating,
+    } catch (e) {
+      debugPrint('[MainMapScreen] _locateMe error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذر تحديد الموقع، تفقد خدمة الـ GPS وصلاحيات الموقع',
+              style: TextStyle(fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
             ),
-          );
-        }
-        return;
+            backgroundColor: AppTheme.cyberRed,
+            duration: Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
+      return;
     }
 
     if (_isWarRoomMode) {
@@ -463,7 +513,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
     // Check if already captured
     if (_capturedTerritories.containsKey(tappedH3Index)) {
       final ownerId = _capturedTerritories[tappedH3Index];
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      final currentUserId = _currentUserId;
       
       if (ownerId == currentUserId) {
         // It's mine, show abandon UI
@@ -502,70 +552,50 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   Future<void> _captureHexagon(BigInt hexIndexBigInt) async {
     final hexIndex = hexIndexBigInt.toRadixString(16).toUpperCase();
-    final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? 'guest_${DateTime.now().millisecondsSinceEpoch}';
+    final currentUserId = _currentUserId;
+    final clanService = context.read<ClanService>();
+    final playerName = clanService.playerName;
+    final clanId = clanService.clanId ?? 'no_clan';
+    final clanName = clanService.clanName;
     
-    // 1. Save locally FIRST (always works)
+    // Optimistic UI update
     _capturedTerritories[hexIndexBigInt] = currentUserId;
-    await _saveLocalTerritories();
+    if (_lastPosition != null) {
+      _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
+    }
     
-    // 2. Try Firestore (may fail if rules block it — that's OK)
     try {
       await FirebaseFirestore.instance.collection('territories').doc(hexIndex).set({
         'ownerId': currentUserId,
-        'clanId': 'no_clan',
-        'playerId': currentUserId,
+        'clanId': clanId,
+        'clanName': clanName,
+        'playerId': currentUserId.length > 8 ? currentUserId.substring(0, 8) : currentUserId,
+        'playerName': playerName,
         'capturedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       debugPrint('[MainMapScreen] Territory $hexIndex saved to Firestore ✓');
     } catch (e) {
-      debugPrint('[MainMapScreen] Firestore write failed (data saved locally): $e');
+      debugPrint('[MainMapScreen] Firestore write failed: $e');
+      // Revert optimistic update if write fails
+      _capturedTerritories.remove(hexIndexBigInt);
+      if (_lastPosition != null) {
+        _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('فشل الاتصال بقاعدة البيانات، لم يتم الحفظ!', textAlign: TextAlign.center),
+            backgroundColor: AppTheme.cyberRed,
+          )
+        );
+      }
     }
 
     // Start the Cooldown immediately
     _startCooldown(hexIndexBigInt);
   }
 
-  // ── Local Storage Methods ────────────────────────────────────
-  Future<void> _loadLocalTerritories() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final String? data = prefs.getString('captured_territories');
-      if (data != null && data.isNotEmpty) {
-        final Map<String, dynamic> decoded = jsonDecode(data);
-        for (var entry in decoded.entries) {
-          try {
-            final hexInt = BigInt.parse(entry.key, radix: 16);
-            _capturedTerritories[hexInt] = entry.value as String;
-          } catch (e) {
-            debugPrint('[MainMapScreen] Error parsing local territory: ${entry.key}');
-          }
-        }
-        debugPrint('[MainMapScreen] Loaded ${_capturedTerritories.length} territories from local storage ✓');
-        if (mounted) {
-          setState(() {});
-          if (_lastPosition != null) {
-            _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('[MainMapScreen] Error loading local territories: $e');
-    }
-  }
-
-  Future<void> _saveLocalTerritories() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final Map<String, String> toSave = {};
-      for (var entry in _capturedTerritories.entries) {
-        toSave[entry.key.toRadixString(16).toUpperCase()] = entry.value;
-      }
-      await prefs.setString('captured_territories', jsonEncode(toSave));
-      debugPrint('[MainMapScreen] Saved ${toSave.length} territories to local storage ✓');
-    } catch (e) {
-      debugPrint('[MainMapScreen] Error saving local territories: $e');
-    }
-  }
+  // Local storage caching removed to enforce 100% Firebase sync.
 
   void _triggerGlowEffect(BigInt hexIndexBigInt) {
     setState(() {
@@ -617,39 +647,46 @@ class _MainMapScreenState extends State<MainMapScreen> {
   }
 
   Future<void> _abandonHexagon(String hexIndex) async {
-    // 1. Remove locally FIRST
+    // 1. Remove locally for optimistic update
     try {
       final hexInt = BigInt.parse(hexIndex, radix: 16);
       _capturedTerritories.remove(hexInt);
     } catch (_) {}
-    await _saveLocalTerritories();
     
-    // 2. Try Firestore
+    // 2. Delete from Firestore
     try {
       await FirebaseFirestore.instance.collection('territories').doc(hexIndex).delete();
     } catch (e) {
-      debugPrint('[MainMapScreen] Firestore delete failed (removed locally): $e');
+      debugPrint('[MainMapScreen] Firestore delete failed: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('فشل الاتصال بقاعدة البيانات، لم يتم الحذف!', textAlign: TextAlign.center),
+            backgroundColor: AppTheme.cyberRed,
+          )
+        );
+      }
     }
   }
 
   Widget _buildCaptureBottomSheet(BigInt index) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: const Border(
-          top: BorderSide(color: AppTheme.cyberRed, width: 2),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppTheme.cyberRed, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.cyberRed.withValues(alpha: 0.3),
+              blurRadius: 20,
+              spreadRadius: 2,
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.cyberRed.withValues(alpha: 0.3),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: Column(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.security, color: AppTheme.cyberRed, size: 48),
@@ -690,7 +727,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
                     
                     // Optimistic update
                     setState(() {
-                      final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? 'unknown';
+                      final currentUserId = _currentUserId;
                       _capturedTerritories[index] = currentUserId;
                     });
                     if (_lastPosition != null) {
@@ -716,27 +753,27 @@ class _MainMapScreenState extends State<MainMapScreen> {
           const SizedBox(height: 16),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildAbandonBottomSheet(BigInt index) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: const Border(
-          top: BorderSide(color: Colors.orange, width: 2),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.orange, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.orange.withValues(alpha: 0.3),
+              blurRadius: 20,
+              spreadRadius: 2,
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.orange.withValues(alpha: 0.3),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: Column(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 48),
@@ -803,40 +840,13 @@ class _MainMapScreenState extends State<MainMapScreen> {
           const SizedBox(height: 16),
         ],
       ),
-    );
+    ));
   }
 
   // ── Build ───────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    // Generate native Google Maps blue dot using a Circle
-    Set<Circle> locationCircles = {};
-    if (_lastPosition != null && !_isWarRoomMode) {
-      locationCircles.add(
-        Circle(
-          circleId: const CircleId('myLocationDot'),
-          center: LatLng(_lastPosition!.latitude, _lastPosition!.longitude),
-          radius: 12, // 12 meters
-          fillColor: Colors.blueAccent.withValues(alpha: 0.9),
-          strokeColor: Colors.white,
-          strokeWidth: 3,
-          zIndex: 100,
-        ),
-      );
-      // Accuracy halo
-      locationCircles.add(
-        Circle(
-          circleId: const CircleId('myLocationHalo'),
-          center: LatLng(_lastPosition!.latitude, _lastPosition!.longitude),
-          radius: _lastPosition!.accuracy > 12 ? _lastPosition!.accuracy : 40,
-          fillColor: Colors.blueAccent.withValues(alpha: 0.15),
-          strokeWidth: 0,
-          zIndex: 99,
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       body: Stack(
@@ -851,9 +861,9 @@ class _MainMapScreenState extends State<MainMapScreen> {
               initialCameraPosition: _initialCamera!,
               polygons: _polygons,
               polylines: _polylines,
-              circles: locationCircles, // Use Circles for blue dot
+              circles: _circles,
               markers: _markers, // Use markers for other things
-              myLocationEnabled: false, // Disabled to prevent conflict with our custom circle
+              myLocationEnabled: true, // Native blue dot works best
               myLocationButtonEnabled: false,
             compassEnabled: false,
             mapToolbarEnabled: false,
@@ -866,9 +876,11 @@ class _MainMapScreenState extends State<MainMapScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: StatusCard(
-                playerName: _playerName,
-                powerLevel: _powerLevel,
+              child: PointerInterceptor(
+                child: StatusCard(
+                  playerName: context.watch<ClanService>().playerName,
+                  powerLevel: context.watch<ClanService>().userLevel * 10,
+                ),
               ),
             ),
           ),
@@ -902,8 +914,12 @@ class _MainMapScreenState extends State<MainMapScreen> {
           Positioned(
             bottom: 140, // Moved higher up to avoid floating bottom nav bar
             right: 16,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: PointerInterceptor(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
               children: [
                 FloatingActionButton(
                   heroTag: 'warRoomBtn',
@@ -936,6 +952,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
                 ),
               ],
             ),
+            ),
+            ),
           ),
 
           // ── Bottom Navigation Bar ─────────────────────
@@ -943,7 +961,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
             left: 16,
             right: 16,
             bottom: 24, // Floating above the bottom
-            child: Container(
+            child: PointerInterceptor(
+              child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),
               decoration: BoxDecoration(
                 color: AppTheme.surfaceDark.withValues(alpha: 0.85),
@@ -987,6 +1006,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ],

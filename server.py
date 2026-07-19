@@ -12,6 +12,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         # Force CORS headers
         self.send_header('Access-Control-Allow-Origin', '*')
+        # Force NO CACHE so users always get the latest build
+        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        self.send_header('Pragma', 'no-cache')
+        self.send_header('Expires', '0')
         super().end_headers()
 
 # Explicitly add WebAssembly MIME type for Windows registry bugs

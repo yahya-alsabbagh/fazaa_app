@@ -20,10 +20,10 @@ class _ClanScreenState extends State<ClanScreen>
   // Primary Player Mock Data for Active Clan
   final List<Map<String, dynamic>> _clanMembers = [
     {
-      'name': 'أبو درع',
+      'name': 'الزعيم', // Will be overridden in build()
       'role': 'Leader',
       'isOnline': true,
-      'territories': 25,
+      'territories': 0,
     },
   ];
 
@@ -49,6 +49,11 @@ class _ClanScreenState extends State<ClanScreen>
   @override
   Widget build(BuildContext context) {
     final clanService = context.watch<ClanService>();
+    
+    // Dynamically update the mock member name to the real player's name
+    if (_clanMembers.isNotEmpty) {
+      _clanMembers[0]['name'] = clanService.playerName;
+    }
 
     if (clanService.hasClan) {
       return _buildActiveClanView(context, clanService);

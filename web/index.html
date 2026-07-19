@@ -29,6 +29,22 @@
   <title>فزعة — Fazaa</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- Force clean boot: kill service workers + clear stale caches -->
+  <script>
+    (async function() {
+      // 1. Unregister ALL service workers so stale cached code is never served
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) { await reg.unregister(); }
+      }
+      // 2. Purge the Cache Storage API entries used by Flutter's service worker
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const key of keys) { await caches.delete(key); }
+      }
+    })();
+  </script>
+
   <!-- H3 Hexagonal Grid — Using CDN to avoid path issues on GitHub Pages -->
   <script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"></script>
 
