@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_theme.dart';
 import '../map/map_screen.dart';
+import 'phone_auth_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -109,16 +111,36 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   const Spacer(flex: 3),
                   
                   // Login Options
-                  _buildGlassButton(
-                    label: 'الدخول بالبريد الإلكتروني',
-                    icon: Icons.email_outlined,
-                    onTap: () {},
-                  ),
-                  const SizedBox(height: 16),
+                  // Login Options
                   _buildGlassButton(
                     label: 'تسجيل الدخول برقم الهاتف',
                     icon: Icons.phone_android,
-                    onTap: () {},
+                    onTap: () async {
+                      final user = FirebaseAuth.instance.currentUser;
+                      if (user != null && !user.isAnonymous) {
+                        if (mounted) {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => const MainMapScreen()),
+                          );
+                        }
+                        return;
+                      }
+
+                      final verified = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => const PhoneAuthDialog(
+                          title: 'تسجيل الدخول',
+                          message: 'أدخل رقم هاتفك لتسجيل الدخول وحفظ بياناتك في فزعة.',
+                        ),
+                      );
+                      if (verified == true && mounted) {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (context) => const MainMapScreen()),
+                        );
+                      }
+                    },
                   ),
                   
                   const SizedBox(height: 32),
@@ -128,11 +150,21 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     animation: _glowAnimation,
                     builder: (context, child) {
                       return GestureDetector(
-                        onTap: () {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const MainMapScreen()),
-                          );
+                        onTap: () async {
+                          final user = FirebaseAuth.instance.currentUser;
+                          if (user != null && !user.isAnonymous) {
+                            await FirebaseAuth.instance.signOut();
+                            await FirebaseAuth.instance.signInAnonymously();
+                          } else if (user == null) {
+                            await FirebaseAuth.instance.signInAnonymously();
+                          }
+                          
+                          if (mounted) {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(builder: (context) => const MainMapScreen()),
+                            );
+                          }
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 18),

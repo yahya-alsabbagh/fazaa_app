@@ -23,6 +23,9 @@
     "firestore":  {
                       "rules":  "firestore.rules"
                   },
+    "functions": {
+        "source": "functions"
+    },
     "hosting": {
         "public": "build/web",
         "ignore": [
@@ -34,6 +37,35 @@
             {
                 "source": "**",
                 "destination": "/index.html"
+            }
+        ],
+        "headers": [
+            {
+                "source": "**/index.html",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "no-cache, no-store, must-revalidate"
+                    }
+                ]
+            },
+            {
+                "source": "**/flutter_service_worker.js",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "no-cache, no-store, must-revalidate"
+                    }
+                ]
+            },
+            {
+                "source": "**/main.dart.js",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "no-cache, no-store, must-revalidate"
+                    }
+                ]
             }
         ]
     }

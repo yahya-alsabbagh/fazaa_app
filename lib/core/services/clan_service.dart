@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -13,9 +14,12 @@ class ClanService extends ChangeNotifier {
   // Real-time User Data
   int _userGold = 0;
   int _userLevel = 1;
+  int _energy = 100;
+  int _captureCount = 0;
   
   bool _isInit = false;
   String _playerName = 'لاعب';
+  Timer? _energyTimer;
 
   Color get clanColor => _clanColor;
   String get clanName => _clanName;
@@ -23,16 +27,26 @@ class ClanService extends ChangeNotifier {
   bool get hasClan => _hasClan;
   int get userGold => _userGold;
   int get userLevel => _userLevel;
+  int get energy => _energy;
+  int get captureCount => _captureCount;
   bool get isInit => _isInit;
   String get playerName => _playerName;
+
+  @override
+  void dispose() {
+    _energyTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> init() async {
     // 1. Listen to Auth State
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       if (user != null) {
         _listenToUserDoc(user.uid);
+        _startEnergyTimer();
       } else {
         _resetLocalState();
+        _energyTimer?.cancel();
         notifyListeners();
       }
     }, onError: (e) {
@@ -41,6 +55,19 @@ class ClanService extends ChangeNotifier {
 
     _isInit = true;
     notifyListeners();
+  }
+
+  void _startEnergyTimer() {
+    _energyTimer?.cancel();
+    _energyTimer = Timer.periodic(const Duration(seconds: 60), (timer) {
+      if (_currentUid != null && _energy < 100) {
+        int newEnergy = _energy + 5;
+        if (newEnergy > 100) newEnergy = 100;
+        FirebaseFirestore.instance.collection('users').doc(_currentUid).update({
+          'energy': newEnergy,
+        });
+      }
+    });
   }
 
   String? _currentUid;
@@ -56,6 +83,8 @@ class ClanService extends ChangeNotifier {
         final data = snapshot.data() as Map<String, dynamic>;
         _userGold = data['gold'] ?? 450;
         _userLevel = data['level'] ?? 10;
+        _energy = data['energy'] ?? 100;
+        _captureCount = data['captureCount'] ?? 0;
         if (data.containsKey('playerName')) {
           _playerName = data['playerName'];
         } else if (_playerName == 'لاعب') {
@@ -114,21 +143,21 @@ class ClanService extends ChangeNotifier {
         'playerName': _playerName,
         'gold': 450,
         'level': 10,
+        'energy': 100,
+        'captureCount': 0,
         'clanId': null,
         'clanName': '',
       }, SetOptions(merge: true));
       
     } catch (e) {
-      debugPrint('[ClanService] Error creating user: $e');
-      // Fallback
-      _playerName = 'لاعب_${1000 + (uid.hashCode.abs() % 9000)}';
-      notifyListeners(); // Update UI immediately
-
+      debugPrint('[ClanService] Error creating initial user: $e');
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'playerId': uid.length > 8 ? uid.substring(0, 8) : uid,
         'playerName': _playerName,
         'gold': 450,
         'level': 10,
+        'energy': 100,
+        'captureCount': 0,
         'clanId': null,
         'clanName': '',
       }, SetOptions(merge: true));
@@ -268,5 +297,22 @@ class ClanService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[ClanService] Leave Clan Error: $e');
     }
+  }
+
+  Future<void> deductEnergyAndIncrementCapture() async {
+    if (_currentUid == null) return;
+    int newEnergy = _energy - 5;
+    if (newEnergy < 0) newEnergy = 0;
+    int newCount = _captureCount + 1;
+    
+    // Update local immediately for responsive UI
+    _energy = newEnergy;
+    _captureCount = newCount;
+    notifyListeners();
+
+    await FirebaseFirestore.instance.collection('users').doc(_currentUid).update({
+      'energy': newEnergy,
+      'captureCount': newCount,
+    });
   }
 }

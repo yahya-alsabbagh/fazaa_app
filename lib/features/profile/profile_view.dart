@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,6 +28,7 @@ class StatusCard extends StatefulWidget {
 class _StatusCardState extends State<StatusCard> {
   Uint8List? _profileImageBytes;
   late String _currentName;
+  bool _isCopied = false;
 
   @override
   void initState() {
@@ -111,6 +113,7 @@ class _StatusCardState extends State<StatusCard> {
   }
 
   void _showProfileSheet() {
+    bool isCopiedId = false;
     showDialog(
       context: context,
       builder: (context) {
@@ -230,11 +233,53 @@ class _StatusCardState extends State<StatusCard> {
                             ),
                             const SizedBox(height: 8),
                             // ID & Clan
-                            Text(
-                              'ID: ${FirebaseAuth.instance.currentUser?.uid.substring(0, 8) ?? "Unknown"}  |  العشيرة: ${context.watch<ClanService>().clanName.isNotEmpty ? context.watch<ClanService>().clanName : "غير محدد"}',
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: Colors.white70,
-                                  ),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'ID: ${FirebaseAuth.instance.currentUser?.uid.substring(0, 8) ?? "Unknown"}',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                        color: Colors.white70,
+                                      ),
+                                ),
+                                const SizedBox(width: 4),
+                                StatefulBuilder(
+                                  builder: (context, setLocalState) {
+                                    return GestureDetector(
+                                      onTap: () {
+                                        final uid = FirebaseAuth.instance.currentUser?.uid;
+                                        if (uid != null) {
+                                          // Copy only the first 8 characters
+                                          final shortId = uid.substring(0, 8);
+                                          Clipboard.setData(ClipboardData(text: shortId));
+                                          setLocalState(() {
+                                            isCopiedId = true;
+                                          });
+                                          Future.delayed(const Duration(seconds: 2), () {
+                                            if (mounted) {
+                                              setLocalState(() {
+                                                isCopiedId = false;
+                                              });
+                                            }
+                                          });
+                                        }
+                                      },
+                                      child: Icon(
+                                        isCopiedId ? Icons.check : Icons.copy,
+                                        size: 16,
+                                        color: isCopiedId ? Colors.green : AppTheme.neonCyan,
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  '|  العشيرة: ${context.watch<ClanService>().clanName.isNotEmpty ? context.watch<ClanService>().clanName : "غير محدد"}',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                        color: Colors.white70,
+                                      ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

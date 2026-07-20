@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
+import '../../main.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/h3_service_interface.dart';
 import '../../core/services/clan_service.dart';
@@ -21,6 +22,8 @@ import '../../core/utils/marker_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 
+import '../auth/phone_auth_dialog.dart';
+
 class MainMapScreen extends StatefulWidget {
   const MainMapScreen({super.key});
 
@@ -28,7 +31,10 @@ class MainMapScreen extends StatefulWidget {
   State<MainMapScreen> createState() => _MainMapScreenState();
 }
 
-class _MainMapScreenState extends State<MainMapScreen> {
+class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
+  bool _isOverlayOpen = false;
+  bool _isRoutePushed = false;
+  DateTime _lastFlutterInteractionTime = DateTime.now().subtract(const Duration(seconds: 1));
   // ── Map Controller ──────────────────────────────────────
   GoogleMapController? _googleMapController;
 
@@ -39,6 +45,8 @@ class _MainMapScreenState extends State<MainMapScreen> {
   StreamSubscription<geo.Position>? _locationSub;
   StreamSubscription<QuerySnapshot>? _territoriesSub;
   StreamSubscription<QuerySnapshot>? _usersSub;
+  Timer? _cooldownTimer;
+  Timer? _energyTimer;
 
   // ── Mock player data ────────────────────────────────────
   String _playerName = 'لاعب';
@@ -110,6 +118,12 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
     // Load territories from local storage first, THEN start Firestore listener
     _initTerritories();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    routeObserver.subscribe(this, ModalRoute.of(context)!);
   }
 
   Future<void> _initTerritories() async {
@@ -367,9 +381,33 @@ class _MainMapScreenState extends State<MainMapScreen> {
         points: [...positions, positions.first],
         color: polygonStrokeColor,
         width: polygonStrokeWidth.toInt(),
-        zIndex: 3,
+        zIndex: 2,
       ));
     }
+
+    // 3. Global Territories (ensure all owned territories are visible everywhere)
+    final drawnIndices = <BigInt>{...bgIndices, ...activeIndices};
+    _capturedTerritories.forEach((hexIndex, ownerId) {
+      if (ownerId == _currentUserId && !drawnIndices.contains(hexIndex)) {
+        final boundary = _h3Service.getHexagonBoundary(hexIndex);
+        final positions = boundary
+            .map((ll.LatLng p) => LatLng(p.latitude, p.longitude))
+            .toList();
+
+        newPolygons.add(Polygon(
+          polygonId: PolygonId('global_mine_$hexIndex'),
+          points: positions,
+          fillColor: const Color(0xFFFFD700).withValues(alpha: 0.30),
+          strokeWidth: 0,
+        ));
+        newPolylines.add(Polyline(
+          polylineId: PolylineId('global_mine_border_$hexIndex'),
+          points: [...positions, positions.first],
+          color: const Color(0xFFFFD700).withValues(alpha: 0.6),
+          width: 2,
+        ));
+      }
+    });
 
     if (!mounted) return;
     setState(() {
@@ -380,12 +418,25 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _locationSub?.cancel();
     _territoriesSub?.cancel();
     _usersSub?.cancel();
     _googleMapController?.dispose();
+    _cooldownTimer?.cancel();
+    _energyTimer?.cancel();
     context.read<ClanService>().removeListener(_onClanColorChanged);
     super.dispose();
+  }
+
+  @override
+  void didPushNext() {
+    setState(() => _isRoutePushed = true);
+  }
+
+  @override
+  void didPopNext() {
+    setState(() => _isRoutePushed = false);
   }
 
   // ── Callbacks ───────────────────────────────────────────
@@ -426,12 +477,12 @@ class _MainMapScreenState extends State<MainMapScreen> {
 
   Future<void> _locateMe() async {
     final locationService = context.read<LocationService>();
-    geo.Position? position;
+    geo.Position? position = locationService.lastPosition;
 
-    try {
-      // Force request a fresh GPS coordinate (triggers browser permission if needed)
-      position = await locationService.getCurrentPosition();
-    } catch (e) {
+    if (position == null) {
+      try {
+        position = await locationService.getCurrentPosition();
+      } catch (e) {
       debugPrint('[MainMapScreen] _locateMe error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -448,6 +499,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
         );
       }
       return;
+    }
     }
 
     if (_isWarRoomMode) {
@@ -481,8 +533,13 @@ class _MainMapScreenState extends State<MainMapScreen> {
     }
   }
 
-  void _onMapTap(LatLng tapPosition) {
-    if (_isWarRoomMode || _isCooldownActive) return;
+  void _onMapTap(LatLng tapPosition) async {
+    if (_isOverlayOpen || _isWarRoomMode || _isCooldownActive) return;
+
+    // Ignore map tap if a Flutter UI element was just touched!
+    if (DateTime.now().difference(_lastFlutterInteractionTime).inMilliseconds < 500) {
+      return; 
+    }
 
     final latLng = ll.LatLng(tapPosition.latitude, tapPosition.longitude);
     final tappedH3Index = _h3Service.getH3Index(latLng);
@@ -510,44 +567,70 @@ class _MainMapScreenState extends State<MainMapScreen> {
       return;
     }
 
-    // Check if already captured
+    // Check if already captured by THIS user
     if (_capturedTerritories.containsKey(tappedH3Index)) {
       final ownerId = _capturedTerritories[tappedH3Index];
       final currentUserId = _currentUserId;
       
       if (ownerId == currentUserId) {
         // It's mine, show abandon UI
-        showModalBottomSheet(
+        setState(() => _isOverlayOpen = true);
+        await showModalBottomSheet(
           context: context,
           backgroundColor: Colors.transparent,
           builder: (ctx) => _buildAbandonBottomSheet(tappedH3Index),
         );
-      } else {
-        // It's an enemy's territory!
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'هذه المنطقة محتلة من قبل لاعب آخر! الهجوم غير متاح بعد.',
-                style: TextStyle(fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              backgroundColor: AppTheme.cyberRed,
-              duration: Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
+        await Future.delayed(const Duration(milliseconds: 300));
+        if (mounted) setState(() => _isOverlayOpen = false);
+        return;
+      }
+    }
+
+    // Guest check
+    final clanService = context.read<ClanService>();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && user.isAnonymous && clanService.captureCount >= 7) {
+      setState(() => _isOverlayOpen = true);
+      final verified = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => const PhoneAuthDialog(
+          title: 'تأكيد الهوية',
+          message: 'لقد استهلكت أراضي الضيف. يجب تسجيل الدخول لكي تواصل احتلال المزيد من الأراضي وحفظ تقدمك!',
+        ),
+      );
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (mounted) setState(() => _isOverlayOpen = false);
+      if (verified != true) return;
+    }
+
+    // Energy Check
+    if (clanService.energy < 5) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'لا تملك طاقة كافية! انتظر حتى يتم تجديد الطاقة.',
+              style: TextStyle(fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
             ),
-          );
-        }
+            backgroundColor: AppTheme.cyberRed,
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
       return;
     }
 
-    // Show capture confirmation UI
-    showModalBottomSheet(
+    // Show capture confirmation UI (works for empty and enemies)
+    setState(() => _isOverlayOpen = true);
+    await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildCaptureBottomSheet(tappedH3Index),
     );
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (mounted) setState(() => _isOverlayOpen = false);
   }
 
   Future<void> _captureHexagon(BigInt hexIndexBigInt) async {
@@ -557,6 +640,11 @@ class _MainMapScreenState extends State<MainMapScreen> {
     final playerName = clanService.playerName;
     final clanId = clanService.clanId ?? 'no_clan';
     final clanName = clanService.clanName;
+
+    if (clanService.energy < 5) return;
+    
+    // Deduct energy & inc captures locally immediately
+    await clanService.deductEnergyAndIncrementCapture();
     
     // Optimistic UI update
     _capturedTerritories[hexIndexBigInt] = currentUserId;
@@ -591,8 +679,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
       }
     }
 
-    // Start the Cooldown immediately
-    _startCooldown(hexIndexBigInt);
+    // Removed startCooldown logic as territories now remain permanently
   }
 
   // Local storage caching removed to enforce 100% Firebase sync.
@@ -617,10 +704,10 @@ class _MainMapScreenState extends State<MainMapScreen> {
     });
   }
 
-  void _startCooldown(BigInt hexIndexBigInt) {
+  void _startCooldown(BigInt hexIndexBigInt, int duration) {
     setState(() {
       _isCooldownActive = true;
-      _cooldownSeconds = 3;
+      _cooldownSeconds = duration;
     });
 
     _tickCooldown(hexIndexBigInt);
@@ -640,7 +727,9 @@ class _MainMapScreenState extends State<MainMapScreen> {
         setState(() {
           _isCooldownActive = false;
         });
-        // Trigger glow ONLY after countdown finishes
+        
+        // Cooldown finished! Now capture it.
+        _captureHexagon(hexIndexBigInt);
         _triggerGlowEffect(hexIndexBigInt);
       }
     });
@@ -670,95 +759,92 @@ class _MainMapScreenState extends State<MainMapScreen> {
   }
 
   Widget _buildCaptureBottomSheet(BigInt index) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppTheme.cyberRed, width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.cyberRed.withValues(alpha: 0.3),
-              blurRadius: 20,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.security, color: AppTheme.cyberRed, size: 48),
-          const SizedBox(height: 16),
-          Text(
-            'تأكيد السيطرة على هذا القطاع؟',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'معرف القطاع: ${index.toRadixString(16).toUpperCase()}',
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: AppTheme.textMuted),
-          ),
-          const SizedBox(height: 32),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Colors.white54),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                ),
-                child: const Text('إلغاء'),
-              ),
-              ElevatedButton(
-                  onPressed: () async {
-                    Navigator.pop(context); // Close bottom sheet
-                    
-                    // Optimistic update
-                    setState(() {
-                      final currentUserId = _currentUserId;
-                      _capturedTerritories[index] = currentUserId;
-                    });
-                    if (_lastPosition != null) {
-                    _updateHexagonOverlay(_lastPosition!, forceUpdate: true);
-                  }
-                  
-                  // Save to Firestore & Handle Effects
-                  await _captureHexagon(index);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.cyberRed,
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-                  elevation: 8,
-                  shadowColor: AppTheme.cyberRed,
-                ),
-                child: const Text('السيطرة (10 طاقة)',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
+    return PointerInterceptor(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppTheme.cyberRed, width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.cyberRed.withValues(alpha: 0.3),
+                blurRadius: 20,
+                spreadRadius: 2,
               ),
             ],
           ),
-          const SizedBox(height: 16),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.security, color: AppTheme.cyberRed, size: 48),
+              const SizedBox(height: 16),
+              Text(
+                'تأكيد السيطرة على هذا القطاع؟',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'معرف القطاع: ${index.toRadixString(16).toUpperCase()}',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: AppTheme.textMuted),
+              ),
+              const SizedBox(height: 32),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Colors.white54),
+                      foregroundColor: Colors.white,
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    ),
+                    child: const Text('إلغاء'),
+                  ),
+                  ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context); // Close bottom sheet
+                        
+                        final isEnemy = _capturedTerritories.containsKey(index) && _capturedTerritories[index] != _currentUserId;
+                        final duration = 3;
+
+                        _startCooldown(index, duration);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.cyberRed,
+                      foregroundColor: Colors.white,
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                      elevation: 8,
+                      shadowColor: AppTheme.cyberRed,
+                    ),
+                    child: const Text('السيطرة (10 طاقة)',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
       ),
-    ));
+    );
   }
 
   Widget _buildAbandonBottomSheet(BigInt index) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
+    return PointerInterceptor(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 110, left: 16, right: 16),
       child: Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
@@ -840,7 +926,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
           const SizedBox(height: 16),
         ],
       ),
-    ));
+    )));
   }
 
   // ── Build ───────────────────────────────────────────────
@@ -857,7 +943,7 @@ class _MainMapScreenState extends State<MainMapScreen> {
               key: const ValueKey('googleMapWidget'),
               style: darkMapStyle,
               onMapCreated: _onMapCreated,
-              onTap: _onMapTap,
+              onTap: (_isOverlayOpen || _isRoutePushed) ? null : _onMapTap,
               initialCameraPosition: _initialCamera!,
               polygons: _polygons,
               polylines: _polylines,
@@ -865,21 +951,29 @@ class _MainMapScreenState extends State<MainMapScreen> {
               markers: _markers, // Use markers for other things
               myLocationEnabled: true, // Native blue dot works best
               myLocationButtonEnabled: false,
-            compassEnabled: false,
-            mapToolbarEnabled: false,
-            zoomControlsEnabled: false,
-            rotateGesturesEnabled: !kIsWeb,
-            tiltGesturesEnabled: !kIsWeb,
-          ),
+              compassEnabled: false,
+              mapToolbarEnabled: false,
+              zoomControlsEnabled: false,
+              scrollGesturesEnabled: !(_isOverlayOpen || _isRoutePushed),
+              zoomGesturesEnabled: !(_isOverlayOpen || _isRoutePushed),
+              rotateGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
+              tiltGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
+            ),
 
-          // ── Status Card Overlay (top) ─────────────────
-          SafeArea(
-            child: Padding(
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.deferToChild,
+              onPointerDown: (_) => _lastFlutterInteractionTime = DateTime.now(),
+              child: Stack(
+                children: [
+                  // ── Status Card Overlay (top) ─────────────────
+                  SafeArea(
+                    child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: PointerInterceptor(
                 child: StatusCard(
                   playerName: context.watch<ClanService>().playerName,
-                  powerLevel: context.watch<ClanService>().userLevel * 10,
+                  powerLevel: context.watch<ClanService>().energy,
                 ),
               ),
             ),
@@ -1007,6 +1101,10 @@ class _MainMapScreenState extends State<MainMapScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+                ],
+              ),
             ),
           ),
         ],

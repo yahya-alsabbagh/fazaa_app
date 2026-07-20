@@ -13,12 +13,22 @@ import 'core/services/clan_service.dart';
 import 'core/services/territory_service.dart';
 import 'features/auth/login_screen.dart';
 
+final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
+
 Future<void> main() async {
   // 1. Ensure Flutter engine is initialized before any platform calls
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     
+    try {
+      await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+    } catch (e) {
+      if (e.toString().contains('web-storage-unsupported')) {
+        await FirebaseAuth.instance.setPersistence(Persistence.NONE);
+      }
+    }
+
     // Wait for the auth state to restore from IndexedDB
     final initialUser = await FirebaseAuth.instance.authStateChanges().first;
     if (initialUser != null) {
@@ -92,6 +102,7 @@ class FazaaApp extends StatelessWidget {
     return MaterialApp(
       title: AppStrings.appTitle,
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [routeObserver],
       theme: AppTheme.darkTheme,
       home: const SplashScreen(),
     );
