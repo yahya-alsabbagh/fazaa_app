@@ -2,6 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart' as google_maps_platform;
+import 'dart:math' as math;
+import '../inbox/inbox_screen.dart';
+import '../../core/services/inbox_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:provider/provider.dart';
@@ -546,7 +550,26 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     if (_currentH3Index == null) return;
 
-    // Validate range (within 2 radius)
+    // 1. Check if already captured by THIS user (Allow abandoning even if out of range)
+    if (_capturedTerritories.containsKey(tappedH3Index)) {
+      final ownerId = _capturedTerritories[tappedH3Index];
+      final currentUserId = _currentUserId;
+      
+      if (ownerId == currentUserId) {
+        // It's mine, show abandon UI
+        setState(() => _isOverlayOpen = true);
+        await showModalBottomSheet(
+          context: context,
+          backgroundColor: Colors.transparent,
+          builder: (ctx) => _buildAbandonBottomSheet(tappedH3Index),
+        );
+        await Future.delayed(const Duration(milliseconds: 300));
+        if (mounted) setState(() => _isOverlayOpen = false);
+        return;
+      }
+    }
+
+    // 2. Validate range (within 2 radius) for any other interaction
     final activeIndices = _h3Service.getHexagonsInRadius(_currentH3Index!, 2);
 
     if (!activeIndices.contains(tappedH3Index)) {
@@ -565,25 +588,6 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         );
       }
       return;
-    }
-
-    // Check if already captured by THIS user
-    if (_capturedTerritories.containsKey(tappedH3Index)) {
-      final ownerId = _capturedTerritories[tappedH3Index];
-      final currentUserId = _currentUserId;
-      
-      if (ownerId == currentUserId) {
-        // It's mine, show abandon UI
-        setState(() => _isOverlayOpen = true);
-        await showModalBottomSheet(
-          context: context,
-          backgroundColor: Colors.transparent,
-          builder: (ctx) => _buildAbandonBottomSheet(tappedH3Index),
-        );
-        await Future.delayed(const Duration(milliseconds: 300));
-        if (mounted) setState(() => _isOverlayOpen = false);
-        return;
-      }
     }
 
     // Guest check
@@ -1093,10 +1097,24 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                               builder: (_) => const ClanScreen()));
                     },
                   ),
-                  _NavButton(
-                    icon: Icons.mail_outline,
-                    label: 'الرسائل',
-                    onTap: () {},
+                  Consumer<InboxService>(
+                    builder: (context, inboxService, child) {
+                      final hasUnread = inboxService.unreadCount > 0;
+                      return _NavButton(
+                        icon: Icons.mail_outline,
+                        label: 'الرسائل',
+                        showBadge: hasUnread,
+                        onTap: () {
+                          _isRoutePushed = true;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const InboxScreen()),
+                          ).then((_) {
+                            if (mounted) setState(() => _isRoutePushed = false);
+                          });
+                        },
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1117,11 +1135,13 @@ class _NavButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool showBadge;
 
   const _NavButton({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.showBadge = false,
   });
 
   @override
@@ -1136,10 +1156,29 @@ class _NavButton extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              color: goldColor,
-              size: 28,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  icon,
+                  color: goldColor,
+                  size: 28,
+                ),
+                if (showBadge)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.surfaceDark, width: 1.5),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 6),
             Text(

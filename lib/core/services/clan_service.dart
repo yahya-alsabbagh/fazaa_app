@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 
-class ClanService extends ChangeNotifier {
+class ClanService extends ChangeNotifier with WidgetsBindingObserver {
 
   Color _clanColor = AppTheme.cyberRed;
   String _clanName = '';
@@ -35,16 +35,21 @@ class ClanService extends ChangeNotifier {
   @override
   void dispose() {
     _energyTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> init() async {
+    WidgetsBinding.instance.addObserver(this);
+    
     // 1. Listen to Auth State
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       if (user != null) {
         _listenToUserDoc(user.uid);
         _startEnergyTimer();
+        _setOnlineStatus(true, uid: user.uid);
       } else {
+        _setOnlineStatus(false);
         _resetLocalState();
         _energyTimer?.cancel();
         notifyListeners();
@@ -55,6 +60,27 @@ class ClanService extends ChangeNotifier {
 
     _isInit = true;
     notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_currentUid == null) return;
+    
+    if (state == AppLifecycleState.resumed) {
+      _setOnlineStatus(true);
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached || state == AppLifecycleState.inactive) {
+      _setOnlineStatus(false);
+    }
+  }
+
+  void _setOnlineStatus(bool isOnline, {String? uid}) {
+    final targetUid = uid ?? _currentUid;
+    if (targetUid == null) return;
+    
+    FirebaseFirestore.instance.collection('users').doc(targetUid).set({
+      'isOnline': isOnline,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true)).catchError((e) => debugPrint('[ClanService] Error setting online status: $e'));
   }
 
   void _startEnergyTimer() {
@@ -139,7 +165,7 @@ class ClanService extends ChangeNotifier {
       notifyListeners(); // Update UI immediately
 
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'playerId': uid.length > 8 ? uid.substring(0, 8) : uid,
+        'playerId': newId.toString(),
         'playerName': _playerName,
         'gold': 450,
         'level': 10,
@@ -152,7 +178,7 @@ class ClanService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[ClanService] Error creating initial user: $e');
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'playerId': uid.length > 8 ? uid.substring(0, 8) : uid,
+        'playerId': uid.length > 8 ? uid.substring(0, 8) : uid, // Fallback if transaction fails
         'playerName': _playerName,
         'gold': 450,
         'level': 10,
@@ -161,6 +187,21 @@ class ClanService extends ChangeNotifier {
         'clanId': null,
         'clanName': '',
       }, SetOptions(merge: true));
+    }
+  }
+
+  Future<String?> updatePlayerName(String newName) async {
+    if (_currentUid == null) return 'No active user';
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(_currentUid).set({
+        'playerName': newName,
+      }, SetOptions(merge: true));
+      _playerName = newName;
+      notifyListeners();
+      return null; // Success
+    } catch (e) {
+      debugPrint('[ClanService] Error updating player name: $e');
+      return e.toString();
     }
   }
 

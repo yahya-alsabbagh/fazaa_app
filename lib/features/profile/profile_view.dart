@@ -36,6 +36,16 @@ class _StatusCardState extends State<StatusCard> {
     _currentName = widget.playerName;
   }
 
+  @override
+  void didUpdateWidget(covariant StatusCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playerName != oldWidget.playerName) {
+      setState(() {
+        _currentName = widget.playerName;
+      });
+    }
+  }
+
   Future<void> _pickImage() async {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(
@@ -106,9 +116,27 @@ class _StatusCardState extends State<StatusCard> {
     );
 
     if (newName != null && newName.trim().isNotEmpty) {
-      setState(() {
-        _currentName = newName.trim();
-      });
+      final finalName = newName.trim();
+      
+      // Update globally via ClanService
+      final error = await context.read<ClanService>().updatePlayerName(finalName);
+      
+      if (error == null) {
+        setState(() {
+          _currentName = finalName;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم حفظ الاسم بنجاح'), backgroundColor: Colors.green),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('فشل الحفظ: $error'), backgroundColor: Colors.red),
+          );
+        }
+      }
     }
   }
 

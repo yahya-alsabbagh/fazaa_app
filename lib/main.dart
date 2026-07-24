@@ -11,6 +11,7 @@ import 'core/services/location_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/clan_service.dart';
 import 'core/services/territory_service.dart';
+import 'core/services/inbox_service.dart';
 import 'features/auth/login_screen.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
@@ -85,6 +86,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider<TerritoryService>(
           create: (_) => TerritoryService(),
+        ),
+        ChangeNotifierProvider<InboxService>(
+          create: (_) => InboxService(),
         ),
       ],
       child: const FazaaApp(),
