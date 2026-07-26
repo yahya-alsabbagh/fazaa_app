@@ -323,7 +323,7 @@ class _StatusCardState extends State<StatusCard> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: 450', color: Colors.amber),
+                      _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: ${context.watch<ClanService>().userGold}', color: Colors.amber),
                       _buildCurrencyItem(icon: Icons.account_balance_wallet, label: 'دينار: 12,000', color: Colors.greenAccent),
                     ],
                   ),
@@ -341,7 +341,11 @@ class _StatusCardState extends State<StatusCard> {
                     crossAxisSpacing: 12,
                     childAspectRatio: 2.5,
                     children: [
-                      _buildStatCard('القوة', '850', Icons.bolt, AppTheme.neonCyan),
+                      Consumer<ClanService>(
+                        builder: (context, clan, child) {
+                          return _buildStatCard('القوة', clan.power.toString(), Icons.bolt, AppTheme.neonCyan);
+                        },
+                      ),
                       Consumer<TerritoryService>(
                         builder: (context, territory, child) {
                           return _buildStatCard('الأراضي المحتلة', '${territory.ownedCount}', Icons.map, AppTheme.cyberRed);

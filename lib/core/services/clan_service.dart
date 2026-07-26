@@ -16,6 +16,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   int _userLevel = 1;
   int _energy = 100;
   int _captureCount = 0;
+  int _power = 0;
   
   bool _isInit = false;
   String _playerName = 'لاعب';
@@ -29,6 +30,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   int get userLevel => _userLevel;
   int get energy => _energy;
   int get captureCount => _captureCount;
+  int get power => _power;
   bool get isInit => _isInit;
   String get playerName => _playerName;
 
@@ -111,6 +113,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
         _userLevel = data['level'] ?? 10;
         _energy = data['energy'] ?? 100;
         _captureCount = data['captureCount'] ?? 0;
+        _power = data['power'] ?? 0;
         if (data.containsKey('playerName')) {
           _playerName = data['playerName'];
         } else if (_playerName == 'لاعب') {
@@ -154,7 +157,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
         final counterSnap = await transaction.get(counterRef);
         int currentCount = 1000;
         if (counterSnap.exists) {
-          final data = counterSnap.data() as Map<String, dynamic>?;
+          final data = counterSnap.data();
           currentCount = data?['userCount'] ?? 1000;
         }
         transaction.set(counterRef, {'userCount': currentCount + 1}, SetOptions(merge: true));
@@ -170,6 +173,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
         'gold': 450,
         'level': 10,
         'energy': 100,
+        'power': 0,
         'captureCount': 0,
         'clanId': null,
         'clanName': '',
@@ -355,5 +359,58 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
       'energy': newEnergy,
       'captureCount': newCount,
     });
+  }
+
+  Future<bool> deductGold(int amount) async {
+    if (_currentUid == null || _userGold < amount) return false;
+    
+    // Optimistic update
+    _userGold -= amount;
+    notifyListeners();
+    
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(_currentUid).update({
+        'gold': _userGold,
+      });
+      return true;
+    } catch (e) {
+      debugPrint('[ClanService] Error deducting gold: $e');
+      // Revert optimistic update
+      _userGold += amount;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> addPower(int amount) async {
+    if (_currentUid == null) return;
+    
+    _power += amount;
+    notifyListeners();
+    
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(_currentUid).update({
+        'power': _power,
+      });
+    } catch (e) {
+      debugPrint('[ClanService] Error updating power: $e');
+      _power -= amount;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setPower(int newPower) async {
+    if (_currentUid == null || _power == newPower) return;
+    
+    _power = newPower;
+    notifyListeners();
+    
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(_currentUid).update({
+        'power': _power,
+      });
+    } catch (e) {
+      debugPrint('[ClanService] Error setting power: $e');
+    }
   }
 }

@@ -4,7 +4,7 @@ const String darkMapStyle = '''
     "elementType": "geometry",
     "stylers": [
       {
-        "color": "#212121"
+        "color": "#303030"
       }
     ]
   },
@@ -28,7 +28,7 @@ const String darkMapStyle = '''
     "elementType": "labels.text.stroke",
     "stylers": [
       {
-        "color": "#212121"
+        "color": "#303030"
       }
     ]
   },
@@ -37,7 +37,7 @@ const String darkMapStyle = '''
     "elementType": "geometry",
     "stylers": [
       {
-        "color": "#757575"
+        "color": "#808080"
       }
     ]
   },
@@ -73,7 +73,7 @@ const String darkMapStyle = '''
     "elementType": "geometry",
     "stylers": [
       {
-        "color": "#181818"
+        "color": "#252525"
       }
     ]
   },
@@ -91,7 +91,7 @@ const String darkMapStyle = '''
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#2c2c2c"
+        "color": "#424242"
       }
     ]
   },
@@ -109,7 +109,7 @@ const String darkMapStyle = '''
     "elementType": "geometry",
     "stylers": [
       {
-        "color": "#111111"
+        "color": "#1e1e1e"
       }
     ]
   },

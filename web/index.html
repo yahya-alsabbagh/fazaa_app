@@ -5,9 +5,9 @@
   <!-- Fix for GitHub Pages: Dynamic Base Href -->
   <script>
     const base = document.createElement('base');
-    base.href = window.location.pathname.endsWith('/') 
-        ? window.location.pathname 
-        : window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/') + 1);
+    base.href = window.location.pathname.endsWith('/')
+      ? window.location.pathname
+      : window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/') + 1);
     document.head.appendChild(base);
   </script>
   <meta charset="UTF-8">
@@ -31,7 +31,7 @@
 
   <!-- Force clean boot: kill service workers + clear stale caches -->
   <script>
-    (async function() {
+    (async function () {
       // 1. Unregister ALL service workers so stale cached code is never served
       if ('serviceWorker' in navigator) {
         const registrations = await navigator.serviceWorker.getRegistrations();
@@ -49,7 +49,8 @@
   <script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"></script>
 
   <!-- Google Maps JavaScript API — Loading in keyless (degraded) mode for development -->
-  <script src="https://maps.googleapis.com/maps/api/js?v=3.exp"></script>
+  <!-- TODO: أضف مفتاح الـ API الخاص بك هنا بدلاً من كلمة YOUR_API_KEY -->
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyANj1PtHpYSKl-IVDr19hhssrK0l5uUbZs&v=3.exp"></script>
 
   <style>
     body {
@@ -130,13 +131,23 @@
     }
 
     @keyframes pulse-glow {
-      from { box-shadow: 0 0 15px rgba(0, 255, 255, 0.3); }
-      to   { box-shadow: 0 0 40px rgba(0, 255, 255, 0.7); }
+      from {
+        box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+      }
+
+      to {
+        box-shadow: 0 0 40px rgba(0, 255, 255, 0.7);
+      }
     }
 
     @keyframes loading-slide {
-      0%   { transform: translateX(-100%); }
-      100% { transform: translateX(400%); }
+      0% {
+        transform: translateX(-100%);
+      }
+
+      100% {
+        transform: translateX(400%);
+      }
     }
   </style>
 </head>
