@@ -91,4 +91,23 @@ class MarkerGenerator {
     canvas.drawPath(path, fillPaint);
     canvas.drawPath(path, borderPaint);
   }
+
+  static Future<BitmapDescriptor> createBaseMarker(ui.Image image, double targetSize) async {
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+
+    final Rect destRect = Rect.fromLTWH(0, 0, targetSize, targetSize);
+    canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        destRect,
+        Paint());
+
+    final ui.Picture picture = recorder.endRecording();
+    final ui.Image finalImage = await picture.toImage(targetSize.toInt(), targetSize.toInt());
+    final ByteData? byteData = await finalImage.toByteData(format: ui.ImageByteFormat.png);
+    final Uint8List uint8List = byteData!.buffer.asUint8List();
+
+    return BitmapDescriptor.fromBytes(uint8List);
+  }
 }

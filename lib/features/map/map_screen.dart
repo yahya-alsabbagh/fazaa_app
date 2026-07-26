@@ -49,7 +49,6 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   // ── Location Stream ─────────────────────────────────────
   StreamSubscription<geo.Position>? _locationSub;
   StreamSubscription<QuerySnapshot>? _territoriesSub;
-  StreamSubscription<QuerySnapshot>? _usersSub;
   Timer? _cooldownTimer;
   Timer? _energyTimer;
 
@@ -136,28 +135,41 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   }
 
   Future<void> _loadCustomMarkers() async {
-    // Preload base icons for zoom levels 12-20 (slightly bigger than towers)
-    for (int i = 12; i <= 20; i++) {
-       double towerSize = 32.0 * math.pow(2, i - 16);
-       double baseSize = math.max(36.0, towerSize * 1.5); // Fixed minimum size 36px on zoom out so it is always clearly visible!
-       _baseIcons[i] = await BitmapDescriptor.asset(
-         ImageConfiguration(size: Size(baseSize, baseSize)),
-         'assets/images/base_transparent.png',
-       );
+    // Preload base icons for zoom levels 12-20 (slightly bigger than towers) using MarkerGenerator (fromBytes is 100% web safe!)
+    final ui.Image? baseImg = await MarkerGenerator.loadUiImage('assets/images/base_256.png');
+    if (baseImg != null) {
+      for (int i = 12; i <= 20; i++) {
+         double towerSize = 32.0 * math.pow(2, i - 16);
+         double baseSize = math.max(36.0, towerSize * 1.5); // Fixed minimum size 36px on zoom out so it is always clearly visible!
+         try {
+           _baseIcons[i] = await MarkerGenerator.createBaseMarker(baseImg, baseSize);
+         } catch (e) {
+           debugPrint('[MainMapScreen] Error loading base icon for zoom $i: $e');
+         }
+      }
+    } else {
+      debugPrint('[MainMapScreen] Could not load ui.Image for asset: assets/images/base_256.png');
     }
 
     // Preload tower icons with star levels (1 to 5) for all supported towers
-    final List<String> towerTypes = ['tower_1', 'tower_2'];
+    final List<String> towerTypes = ['tower_1', 'tower_2', 'tower_3', 'tower_4', 'tower_5'];
     for (final type in towerTypes) {
       _towerIcons[type] = {};
       final ui.Image? img = await MarkerGenerator.loadUiImage('assets/images/$type.png');
-      if (img == null) continue;
+      if (img == null) {
+        debugPrint('[MainMapScreen] Could not load ui.Image for asset: assets/images/$type.png');
+        continue;
+      }
 
       for (int zoom = 12; zoom <= 20; zoom++) {
         _towerIcons[type]![zoom] = {};
         double towerSize = 32.0 * math.pow(2, zoom - 16);
         for (int level = 1; level <= 5; level++) {
-          _towerIcons[type]![zoom]![level] = await MarkerGenerator.createTowerMarkerWithStars(img, towerSize, level);
+          try {
+            _towerIcons[type]![zoom]![level] = await MarkerGenerator.createTowerMarkerWithStars(img, towerSize, level);
+          } catch (e) {
+            debugPrint('[MainMapScreen] Error loading tower icon $type level $level: $e');
+          }
         }
       }
     }
@@ -225,27 +237,10 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       debugPrint('[MainMapScreen] Firestore listen error (using local data): $e');
     });
 
-    // Garbage Collector: Auto-delete territories if their owner is deleted from the 'users' collection
-    _usersSub = FirebaseFirestore.instance.collection('users').snapshots().listen((snapshot) async {
-      if (!mounted) return;
-      
-      final validUsers = snapshot.docs.map((d) => d.id).toSet();
-      
-      // Find orphaned territories
-      final orphanedHexes = _capturedTerritories.entries
-          .where((entry) => !validUsers.contains(entry.value))
-          .toList();
-
-      for (var entry in orphanedHexes) {
-        final hexDocId = entry.key.toRadixString(16).toUpperCase();
-        try {
-          await FirebaseFirestore.instance.collection('territories').doc(hexDocId).delete();
-          debugPrint('[GarbageCollector] Auto-deleted orphaned territory $hexDocId for deleted user ${entry.value}');
-        } catch(e) {
-          debugPrint('[GarbageCollector] Error deleting orphaned territory: $e');
-        }
-      }
-    });
+    // Orphaned-territory cleanup now runs server-side via the
+    // cleanupOrphanedTerritories Cloud Function (triggered on users/{uid}
+    // delete), since territories.rules no longer let a client delete
+    // another user's territory doc.
   }
 
   void _onClanColorChanged() {
@@ -557,7 +552,6 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     routeObserver.unsubscribe(this);
     _locationSub?.cancel();
     _territoriesSub?.cancel();
-    _usersSub?.cancel();
     _googleMapController?.dispose();
     _cooldownTimer?.cancel();
     _energyTimer?.cancel();
@@ -1692,8 +1686,12 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     
     if (mounted) {
       clanService.addPower(100);
+      setState(() {
+        _mainBaseHexes.add(index);
+      });
+      _updateMarkers();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم بناء القاعدة الرئيسية بنجاح!')),
+        const SnackBar(content: Text('تم بناء القاعدة الرئيسية بنجاح! 🏰')),
       );
     }
   }

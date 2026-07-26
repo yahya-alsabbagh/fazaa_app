@@ -18,8 +18,8 @@ import 'h3_service_stub.dart'
 /// ```
 abstract class H3ServiceBase {
   /// Shared H3 resolution for all platforms.
-  /// Resolution 10 ≈ 15m edge length — ideal for street-level gameplay.
-  static const int resolution = 10;
+  /// Resolution 11 ≈ 24m edge length — ideal for fine-grained tactical gameplay.
+  static const int resolution = 11;
 
   /// Factory constructor — dispatches to the correct platform implementation.
   factory H3ServiceBase() => platform.createH3Service();
