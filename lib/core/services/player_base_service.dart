@@ -7,11 +7,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 /// Minimum distance (meters) required between any two player bases.
 /// See CLAUDE.md section 8 and fazaa_spec_v2_final_1.md section 9.2.
-const double kMinDistanceBetweenBasesMeters = 10.0;
+const double kMinDistanceBetweenBasesMeters = 15.0;
 
 /// Maximum distance (meters) a player may drag their proposed base away
 /// from their real GPS position during the initial placement screen.
-const double kMaxBasePlacementDragMeters = 25.0;
+const double kMaxBasePlacementDragMeters = 300.0;
 
 class OtherPlayerBase {
   final String ownerId;
