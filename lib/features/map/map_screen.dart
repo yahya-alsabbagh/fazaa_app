@@ -61,14 +61,37 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     // Player name is now handled dynamically by ClanService via context.watch
 
-    final pos = context.read<LocationService>().lastPosition;
-    _initialCamera = CameraPosition(
-      target: pos != null ? LatLng(pos.latitude, pos.longitude) : _baghdad,
-      zoom: 16.0,
-    );
+    _resolveInitialCamera();
+    _loadBaseIcons();
+  }
+
+  /// Resolves the very first camera position from a real GPS fix before the
+  /// map ever renders, so first launch opens on the player's real location
+  /// instead of flashing Baghdad and animating away a moment later.
+  Future<void> _resolveInitialCamera() async {
+    final locationService = context.read<LocationService>();
+    geo.Position? pos = locationService.lastPosition;
+
+    if (pos == null) {
+      try {
+        await locationService.requestPermission();
+        pos = await locationService
+            .getCurrentPosition()
+            .timeout(const Duration(seconds: 8));
+      } catch (e) {
+        debugPrint('[MainMapScreen] Initial GPS fix failed, falling back to Baghdad: $e');
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _initialCamera = CameraPosition(
+        target: pos != null ? LatLng(pos.latitude, pos.longitude) : _baghdad,
+        zoom: 16.0,
+      );
+    });
 
     _startLocationTracking();
-    _loadBaseIcons();
   }
 
   Future<void> _loadBaseIcons() async {
@@ -387,6 +410,25 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    if (_initialCamera == null) {
+      return Scaffold(
+        backgroundColor: AppTheme.scaffoldBg,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(color: AppTheme.neonCyan),
+              const SizedBox(height: 16),
+              Text(
+                'جاري تحديد موقعك الحالي...',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final baseService = context.watch<PlayerBaseService>();
     _maybeShowBuildBasePrompt(baseService);
 
