@@ -49,20 +49,32 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   CameraPosition? _initialCamera;
 
+  // The one "fixed perspective" (منظور ثابت) used everywhere the camera
+  // needs to land at a close, ground-level view: first launch, and the
+  // "locate me" / "go to my base" buttons. Google Maps' flat (non-tilted)
+  // web renderer has no real notion of camera altitude to compute this
+  // from physically — zoom is the only lever that actually does anything
+  // on Web (see _resolveInitialCamera) — so this is simply the single zoom
+  // level all three of those places share, kept in one constant so "same
+  // perspective as first login" is guaranteed by construction, not by
+  // copy-pasting the same number three times.
+  static const double _kGroundLevelZoom = 18.5;
+
   // ── Player Base Placement (Layer A — القاعدة الرئيسية) ──
-  // Real-world footprint of a base icon, in meters. Kept under the 10m
-  // min-distance rule (CLAUDE.md §8) so two legally-adjacent bases never
-  // visually overlap. Rendered via GroundOverlay, which — unlike a Marker
-  // bitmap — is anchored to the ground and scales with zoom like any real
-  // building on the map.
-  static const double _kBaseFootprintMeters = 9.0;
+  // Real-world footprint of a base icon, in meters. This is deliberately
+  // ABOVE the 10m min-distance rule (CLAUDE.md §8) per explicit user
+  // request (2x the previous 9m) — two bases placed at the legal minimum
+  // 10m apart WILL visually overlap now. That trade-off (bigger icons vs.
+  // occasional overlap at the rare minimum-spacing edge case) was an
+  // explicit, informed choice, not an oversight.
+  static const double _kBaseFootprintMeters = 18.0;
 
   Uint8List? _myBaseIconBytes;
   Uint8List? _enemyBaseIconBytes;
   bool _hasShownBuildPrompt = false;
   bool _isPlacingBase = false;
   LatLng? _pendingBasePosition;
-  double _placementZoom = 18.5;
+  double _placementZoom = _kGroundLevelZoom;
   String? _placementError;
 
   @override
@@ -95,16 +107,11 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     if (!mounted) return;
     setState(() {
-      // Closer/lower initial viewing angle: a higher zoom feels nearer to
-      // ground level. (True camera tilt isn't available on Web — this
-      // plugin's web implementation ignores CameraPosition.tilt entirely —
-      // so zoom is the lever we have there; it also applies natively on
-      // Android/iOS.)
       _initialCamera = CameraPosition(
         target: pos != null ? LatLng(pos.latitude, pos.longitude) : _baghdad,
-        zoom: 18.5,
+        zoom: _kGroundLevelZoom,
       );
-      _currentZoom = 18.5;
+      _currentZoom = _kGroundLevelZoom;
     });
 
     _startLocationTracking();
@@ -438,11 +445,28 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         CameraUpdate.newCameraPosition(
           CameraPosition(
             target: targetLatLng,
-            zoom: 17.0,
+            zoom: _kGroundLevelZoom,
           ),
         ),
       );
     }
+  }
+
+  /// Jumps the camera straight to the player's placed base, at the same
+  /// fixed ground-level perspective used everywhere else.
+  void _goToMyBase() {
+    final basePosition = context.read<PlayerBaseService>().myBase;
+    if (basePosition == null) return;
+
+    if (_isWarRoomMode) {
+      setState(() => _isWarRoomMode = false);
+    }
+
+    _googleMapController?.moveCamera(
+      CameraUpdate.newCameraPosition(
+        CameraPosition(target: basePosition, zoom: _kGroundLevelZoom),
+      ),
+    );
   }
 
   void _onMapCreated(GoogleMapController controller) async {
@@ -603,6 +627,22 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                     color: AppTheme.neonCyan,
                   ),
                 ),
+                if (baseService.hasBase && baseService.myBase != null) ...[
+                  const SizedBox(height: 16),
+                  FloatingActionButton(
+                    heroTag: 'goToBaseBtn',
+                    onPressed: _goToMyBase,
+                    backgroundColor: AppTheme.surfaceDark,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: AppTheme.neonCyan, width: 1.5),
+                    ),
+                    child: const Icon(
+                      Icons.cottage,
+                      color: AppTheme.neonCyan,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FloatingActionButton(
                   heroTag: 'locateMeBtn',
