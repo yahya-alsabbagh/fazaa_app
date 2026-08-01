@@ -62,12 +62,13 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   // ── Player Base Placement (Layer A — القاعدة الرئيسية) ──
   // Real-world footprint of a base icon, in meters. This is deliberately
-  // ABOVE the 10m min-distance rule (CLAUDE.md §8) per explicit user
-  // request (2x the previous 9m) — two bases placed at the legal minimum
-  // 10m apart WILL visually overlap now. That trade-off (bigger icons vs.
-  // occasional overlap at the rare minimum-spacing edge case) was an
-  // explicit, informed choice, not an oversight.
-  static const double _kBaseFootprintMeters = 18.0;
+  // well ABOVE the 10m min-distance rule (CLAUDE.md §8) per two rounds of
+  // explicit user requests to double it (9m -> 18m -> 36m) — two bases
+  // placed at the legal minimum 10m apart now overlap substantially. That
+  // trade-off (realistic-looking icon size vs. overlap at the rare
+  // minimum-spacing edge case) was an explicit, informed choice, not an
+  // oversight.
+  static const double _kBaseFootprintMeters = 36.0;
 
   Uint8List? _myBaseIconBytes;
   Uint8List? _enemyBaseIconBytes;
