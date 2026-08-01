@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../inbox/inbox_screen.dart';
 import '../../core/services/inbox_service.dart';
@@ -14,7 +17,6 @@ import '../../core/services/clan_service.dart';
 import '../../core/services/player_base_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/map_style.dart';
-import '../../core/utils/marker_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 
@@ -48,11 +50,19 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   CameraPosition? _initialCamera;
 
   // ── Player Base Placement (Layer A — القاعدة الرئيسية) ──
-  BitmapDescriptor? _myBaseIcon;
-  BitmapDescriptor? _enemyBaseIcon;
+  // Real-world footprint of a base icon, in meters. Kept under the 10m
+  // min-distance rule (CLAUDE.md §8) so two legally-adjacent bases never
+  // visually overlap. Rendered via GroundOverlay, which — unlike a Marker
+  // bitmap — is anchored to the ground and scales with zoom like any real
+  // building on the map.
+  static const double _kBaseFootprintMeters = 9.0;
+
+  Uint8List? _myBaseIconBytes;
+  Uint8List? _enemyBaseIconBytes;
   bool _hasShownBuildPrompt = false;
   bool _isPlacingBase = false;
   LatLng? _pendingBasePosition;
+  double _placementZoom = 18.5;
   String? _placementError;
 
   @override
@@ -85,27 +95,57 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     if (!mounted) return;
     setState(() {
+      // Closer/lower initial viewing angle: a higher zoom feels nearer to
+      // ground level. (True camera tilt isn't available on Web — this
+      // plugin's web implementation ignores CameraPosition.tilt entirely —
+      // so zoom is the lever we have there; it also applies natively on
+      // Android/iOS.)
       _initialCamera = CameraPosition(
         target: pos != null ? LatLng(pos.latitude, pos.longitude) : _baghdad,
-        zoom: 16.0,
+        zoom: 18.5,
       );
+      _currentZoom = 18.5;
     });
 
     _startLocationTracking();
   }
 
   Future<void> _loadBaseIcons() async {
-    final myImg = await MarkerGenerator.loadUiImage('assets/images/base/base_256.png');
-    final enemyImg = await MarkerGenerator.loadUiImage('assets/images/base/enemy_base_256.png');
+    try {
+      final myData = await rootBundle.load('assets/images/base/base_256.png');
+      final enemyData = await rootBundle.load('assets/images/base/enemy_base_256.png');
+      if (!mounted) return;
+      setState(() {
+        _myBaseIconBytes = myData.buffer.asUint8List();
+        _enemyBaseIconBytes = enemyData.buffer.asUint8List();
+      });
+    } catch (e) {
+      debugPrint('[MainMapScreen] Failed to load base icons: $e');
+    }
+  }
 
-    final myIcon = myImg != null ? await MarkerGenerator.createBaseMarker(myImg, 100) : null;
-    final enemyIcon = enemyImg != null ? await MarkerGenerator.createBaseMarker(enemyImg, 100) : null;
+  /// Real-world meters-per-screen-pixel at [zoom]/[latitude] (standard Web
+  /// Mercator approximation), used to size both the ground overlays and the
+  /// placement-preview icon so they always look like real building
+  /// footprints — big up close, shrinking to a dot zoomed far out.
+  double _metersPerPixel(double zoom, double latitude) {
+    return 156543.03392 * math.cos(latitude * math.pi / 180) / math.pow(2, zoom);
+  }
 
-    if (!mounted) return;
-    setState(() {
-      _myBaseIcon = myIcon;
-      _enemyBaseIcon = enemyIcon;
-    });
+  double _screenSizeForFootprint(double zoom, double latitude) {
+    final size = _kBaseFootprintMeters / _metersPerPixel(zoom, latitude);
+    return size.clamp(14.0, 220.0).toDouble();
+  }
+
+  LatLngBounds _boundsAroundMeters(LatLng center, double meters) {
+    const metersPerDegreeLat = 111320.0;
+    final metersPerDegreeLng = metersPerDegreeLat * math.cos(center.latitude * math.pi / 180);
+    final dLat = (meters / 2) / metersPerDegreeLat;
+    final dLng = (meters / 2) / metersPerDegreeLng;
+    return LatLngBounds(
+      southwest: LatLng(center.latitude - dLat, center.longitude - dLng),
+      northeast: LatLng(center.latitude + dLat, center.longitude + dLng),
+    );
   }
 
   @override
@@ -144,11 +184,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     setState(() {
       _lastPosition = position;
-      if (_isPlacingBase && _pendingBasePosition != null && mounted) {
-        _placementError = context.read<PlayerBaseService>().validatePlacement(
-          candidate: _pendingBasePosition!,
-          currentGpsPosition: LatLng(position.latitude, position.longitude),
-        );
+      if (_isPlacingBase && _pendingBasePosition != null) {
+        _placementError = _computePlacementError(_pendingBasePosition!);
       }
     });
 
@@ -226,23 +263,33 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     setState(() {
       _isPlacingBase = true;
       _pendingBasePosition = initialPosition;
-      _placementError = context.read<PlayerBaseService>().validatePlacement(
-        candidate: initialPosition,
-        currentGpsPosition: initialPosition,
-      );
+      _placementZoom = _currentZoom;
+      _placementError = _computePlacementError(initialPosition);
     });
+
+    // Center the fixed pin exactly on the player's real position; from here
+    // the player pans the MAP underneath the screen-fixed base icon.
+    _googleMapController?.animateCamera(CameraUpdate.newLatLng(initialPosition));
   }
 
-  void _onBaseMarkerMoved(LatLng newPosition) {
-    final currentPos = _lastPosition;
+  /// Validates [candidate] against the live GPS position (falls back to the
+  /// candidate itself if no GPS fix is available yet).
+  String? _computePlacementError(LatLng candidate) {
+    final gps = _lastPosition;
+    return context.read<PlayerBaseService>().validatePlacement(
+      candidate: candidate,
+      currentGpsPosition: gps != null ? LatLng(gps.latitude, gps.longitude) : candidate,
+    );
+  }
+
+  /// Called continuously while the map camera moves during placement mode —
+  /// the base icon stays pinned at screen-center, so the map's current
+  /// center *is* the candidate coordinate.
+  void _onPlacementCameraMove(CameraPosition position) {
     setState(() {
-      _pendingBasePosition = newPosition;
-      _placementError = context.read<PlayerBaseService>().validatePlacement(
-        candidate: newPosition,
-        currentGpsPosition: currentPos != null
-            ? LatLng(currentPos.latitude, currentPos.longitude)
-            : newPosition,
-      );
+      _pendingBasePosition = position.target;
+      _placementZoom = position.zoom;
+      _placementError = _computePlacementError(position.target);
     });
   }
 
@@ -432,38 +479,28 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     final baseService = context.watch<PlayerBaseService>();
     _maybeShowBuildBasePrompt(baseService);
 
-    final Set<Marker> allMarkers = {..._markers};
+    // Placed bases are GroundOverlays (real-world meters, not screen
+    // pixels) so they scale with zoom exactly like any building on the
+    // map. The base being placed right now is NOT one of these — it's a
+    // screen-fixed widget rendered separately below, over the map.
+    final Set<GroundOverlay> allGroundOverlays = {};
 
-    if (_isPlacingBase && _pendingBasePosition != null && _myBaseIcon != null) {
-      allMarkers.add(Marker(
-        markerId: const MarkerId('pending_base'),
-        position: _pendingBasePosition!,
-        icon: _myBaseIcon!,
-        anchor: const Offset(0.5, 0.5),
-        draggable: true,
-        onDrag: _onBaseMarkerMoved,
-        onDragEnd: _onBaseMarkerMoved,
-        zIndexInt: 200,
-      ));
-    } else if (baseService.hasBase && baseService.myBase != null && _myBaseIcon != null) {
-      allMarkers.add(Marker(
-        markerId: const MarkerId('my_base'),
-        position: baseService.myBase!,
-        icon: _myBaseIcon!,
-        anchor: const Offset(0.5, 0.5),
-        zIndexInt: 150,
+    if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null && _myBaseIconBytes != null) {
+      allGroundOverlays.add(GroundOverlay.fromBounds(
+        groundOverlayId: const GroundOverlayId('my_base'),
+        image: BitmapDescriptor.bytes(_myBaseIconBytes!, bitmapScaling: MapBitmapScaling.none),
+        bounds: _boundsAroundMeters(baseService.myBase!, _kBaseFootprintMeters),
+        zIndex: 150,
       ));
     }
 
-    if (_enemyBaseIcon != null) {
+    if (_enemyBaseIconBytes != null) {
       for (final other in baseService.otherBases) {
-        allMarkers.add(Marker(
-          markerId: MarkerId('base_${other.ownerId}'),
-          position: other.position,
-          icon: _enemyBaseIcon!,
-          anchor: const Offset(0.5, 0.5),
-          infoWindow: InfoWindow(title: other.playerName),
-          zIndexInt: 140,
+        allGroundOverlays.add(GroundOverlay.fromBounds(
+          groundOverlayId: GroundOverlayId('base_${other.ownerId}'),
+          image: BitmapDescriptor.bytes(_enemyBaseIconBytes!, bitmapScaling: MapBitmapScaling.none),
+          bounds: _boundsAroundMeters(other.position, _kBaseFootprintMeters),
+          zIndex: 140,
         ));
       }
     }
@@ -483,9 +520,13 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                   _currentZoom = position.zoom;
                   _updateMarkers();
                 }
+                if (_isPlacingBase) {
+                  _onPlacementCameraMove(position);
+                }
               },
               initialCameraPosition: _initialCamera!,
-              markers: allMarkers,
+              markers: _markers,
+              groundOverlays: allGroundOverlays,
               myLocationEnabled: true, // Native blue dot works best
               myLocationButtonEnabled: false,
               compassEnabled: false,
@@ -495,6 +536,28 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               zoomGesturesEnabled: !(_isOverlayOpen || _isRoutePushed),
               rotateGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
               tiltGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
+            ),
+
+          // ── Screen-fixed base pin while placing ───────────
+          // The base stays glued to the center of the screen; the map pans
+          // underneath it. Sized live from the current zoom so it previews
+          // exactly what the GroundOverlay will look like once placed.
+          if (_isPlacingBase && _myBaseIconBytes != null)
+            IgnorePointer(
+              child: Center(
+                child: Image.memory(
+                  _myBaseIconBytes!,
+                  width: _screenSizeForFootprint(
+                    _placementZoom,
+                    _pendingBasePosition?.latitude ?? _initialCamera!.target.latitude,
+                  ),
+                  height: _screenSizeForFootprint(
+                    _placementZoom,
+                    _pendingBasePosition?.latitude ?? _initialCamera!.target.latitude,
+                  ),
+                  fit: BoxFit.contain,
+                ),
+              ),
             ),
 
           Positioned.fill(
@@ -717,7 +780,7 @@ class _BuildBaseDialog extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'كل لاعب له الحق ببناء قاعدة أساسية واحدة فقط. اضغط "موافق" ثم حرّك القاعدة على الخريطة لضبط موقعها بدقة (ضمن 25 متراً من موقعك الحالي)، بشرط ألا تقترب أكثر من 10 أمتار من قاعدة أي لاعب آخر.',
+                'كل لاعب له الحق ببناء قاعدة أساسية واحدة فقط. اضغط "موافق" ثم حرّك الخريطة تحت القاعدة الثابتة بمنتصف الشاشة لضبط موقعها بدقة (ضمن 25 متراً من موقعك الحالي)، بشرط ألا تقترب أكثر من 10 أمتار من قاعدة أي لاعب آخر.',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
@@ -792,7 +855,7 @@ class _BasePlacementPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isValid ? 'الموقع صالح — اسحب القاعدة لضبطها ثم ثبّت' : errorMessage!,
+                    isValid ? 'الموقع صالح — حرّك الخريطة لضبط الموقع ثم ثبّت' : errorMessage!,
                     style: TextStyle(
                       color: isValid ? Colors.greenAccent : AppTheme.cyberRed,
                       fontWeight: FontWeight.bold,
