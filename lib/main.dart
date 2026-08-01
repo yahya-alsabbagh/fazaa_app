@@ -10,7 +10,8 @@ import 'core/constants/app_strings.dart';
 import 'core/services/location_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/clan_service.dart';
-import 'core/services/territory_service.dart';
+import 'core/services/player_base_service.dart';
+
 import 'core/services/inbox_service.dart';
 import 'features/auth/login_screen.dart';
 
@@ -84,11 +85,12 @@ Future<void> main() async {
         ChangeNotifierProvider<ClanService>.value(
           value: clanService ?? ClanService(),
         ),
-        ChangeNotifierProvider<TerritoryService>(
-          create: (_) => TerritoryService(),
-        ),
+
         ChangeNotifierProvider<InboxService>(
           create: (_) => InboxService(),
+        ),
+        ChangeNotifierProvider<PlayerBaseService>(
+          create: (_) => PlayerBaseService()..init(),
         ),
       ],
       child: const FazaaApp(),

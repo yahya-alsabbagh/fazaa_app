@@ -66,6 +66,20 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
 
+    // ── playerBases/{uid} ──────────────────────────────────────────
+    // Layer A (القاعدة الرئيسية) — one free {lat,lng} base per player,
+    // doc id == owner uid. Registered once, immutable afterward: no
+    // update/delete, matching spec 9.2 ("تُسجّل مرة واحدة فقط").
+    // Read is open to any signed-in user so the map can render every
+    // other player's base marker.
+    match /playerBases/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.ownerId == uid;
+      allow update, delete: if false;
+    }
+
     // ── system/counters ──────────────────────────────────────────
     // Sequential player-id counter used by _createInitialUser's
     // transaction. Only allows incrementing by exactly 1.

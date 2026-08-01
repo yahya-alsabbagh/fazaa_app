@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/services/territory_service.dart';
+
 import '../../core/services/clan_service.dart';
 import 'settings_screen.dart';
 
@@ -346,11 +346,7 @@ class _StatusCardState extends State<StatusCard> {
                           return _buildStatCard('القوة', clan.power.toString(), Icons.bolt, AppTheme.neonCyan);
                         },
                       ),
-                      Consumer<TerritoryService>(
-                        builder: (context, territory, child) {
-                          return _buildStatCard('الأراضي المحتلة', '${territory.ownedCount}', Icons.map, AppTheme.cyberRed);
-                        },
-                      ),
+                      _buildStatCard('الأراضي المحتلة', '0', Icons.map, AppTheme.cyberRed),
                       _buildStatCard('السمعة', '+45', Icons.star, Colors.amber),
                       _buildStatCard('المسافة', '5,364 كم', Icons.directions_run, Colors.greenAccent),
                     ],
@@ -545,21 +541,17 @@ class _StatusCardState extends State<StatusCard> {
                                 color: AppTheme.neonCyan,
                               ),
                         ),
-                        Consumer<TerritoryService>(
-                          builder: (context, territory, child) {
-                            return Row(
-                              children: [
-                                Text(
-                                  'الأراضي المحتلة: ${territory.ownedCount}',
-                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                      color: Colors.white70,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.map, size: 14, color: AppTheme.neonCyan),
-                              ],
-                            );
-                          },
+                        Row(
+                          children: [
+                            Text(
+                              'الأراضي المحتلة: 0',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: Colors.white70,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.map, size: 14, color: AppTheme.neonCyan),
+                          ],
                         ),
                       ],
                     ),
