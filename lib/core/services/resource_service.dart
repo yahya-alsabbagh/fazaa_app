@@ -1,0 +1,121 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../models/resource_models.dart';
+
+/// Layer B — نظام الموارد العادية، المرحلة 1: عرض الحقول بالخريطة + الجمع
+/// عبر عربة فقط (بلا حصاد بالحضور بعد، راجع docs/resources_system.md).
+///
+/// ⚠️ حقول الموارد نفسها **ليست** هنا: تُولَّد حتمياً محلياً من فهرس خلية
+/// H3 (راجع `core/utils/resource_field_generator.dart`) بلا أي مستند
+/// Firestore ولا طلب شبكة. هذه الخدمة مسؤولة فقط عن الإعدادات والعربات.
+class ResourceService extends ChangeNotifier {
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _convoysSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _configSub;
+  Timer? _autoCollectTimer;
+
+  List<ConvoyModel> _myConvoys = [];
+  GameConfigModel? _config;
+
+  List<ConvoyModel> get myConvoys => _myConvoys;
+  GameConfigModel? get config => _config;
+
+  void init() {
+    FirebaseAuth.instance.authStateChanges().listen((User? user) {
+      _convoysSub?.cancel();
+      _myConvoys = [];
+
+      if (user == null) {
+        notifyListeners();
+        return;
+      }
+
+      _listenToMyConvoys(user.uid);
+    });
+
+    _listenToConfig();
+
+    _autoCollectTimer = Timer.periodic(const Duration(seconds: 30), (_) => _autoCollectReadyConvoys());
+  }
+
+  void _listenToConfig() {
+    _configSub = FirebaseFirestore.instance
+        .collection('config')
+        .doc('game_core_config')
+        .snapshots()
+        .listen((snap) {
+      if (snap.exists) {
+        _config = GameConfigModel.fromMap(snap.data()!);
+        notifyListeners();
+      }
+    }, onError: (e) => debugPrint('[ResourceService] config listen error: $e'));
+  }
+
+  void _listenToMyConvoys(String uid) {
+    _convoysSub = FirebaseFirestore.instance
+        .collection('convoys')
+        .where('ownerId', isEqualTo: uid)
+        .snapshots()
+        .listen((snap) {
+      _myConvoys = snap.docs.map(ConvoyModel.fromDoc).toList();
+      notifyListeners();
+    }, onError: (e) => debugPrint('[ResourceService] convoys listen error: $e'));
+  }
+
+  /// عربات نشطة حالياً (لعرض "X/2 بالطريق" بالواجهة والتحقق المحلي السريع
+  /// قبل محاولة الإرسال — السيرفر هو المرجع النهائي دائماً).
+  int get activeConvoyCount => _myConvoys.where((c) => c.isEnRoute).length;
+
+  /// يرسل عربة جمع لحقل مورد. يرجع null عند النجاح، أو رسالة خطأ بالعربي.
+  Future<String?> sendConvoy(String fieldId) async {
+    try {
+      await FirebaseFunctions.instance.httpsCallable('sendConvoy').call({'fieldId': fieldId});
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return _arabicMessageFor(e);
+    }
+  }
+
+  Future<String?> collectConvoy(String convoyId) async {
+    try {
+      await FirebaseFunctions.instance.httpsCallable('collectConvoy').call({'convoyId': convoyId});
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return _arabicMessageFor(e);
+    }
+  }
+
+  void _autoCollectReadyConvoys() {
+    for (final convoy in _myConvoys) {
+      if (convoy.isEnRoute && convoy.hasReturned) {
+        collectConvoy(convoy.id);
+      }
+    }
+  }
+
+  String _arabicMessageFor(FirebaseFunctionsException e) {
+    switch (e.code) {
+      case 'resource-exhausted':
+        return e.message ?? 'بلغت الحد المسموح لهذا اليوم';
+      case 'failed-precondition':
+        return e.message ?? 'لا يمكن تنفيذ هذا الإجراء الآن';
+      case 'not-found':
+        return e.message ?? 'العنصر المطلوب غير موجود';
+      case 'unauthenticated':
+        return 'يجب تسجيل الدخول';
+      default:
+        return e.message ?? 'حدث خطأ غير متوقع';
+    }
+  }
+
+  @override
+  void dispose() {
+    _convoysSub?.cancel();
+    _configSub?.cancel();
+    _autoCollectTimer?.cancel();
+    super.dispose();
+  }
+}

@@ -110,4 +110,57 @@ class MarkerGenerator {
 
     return BitmapDescriptor.fromBytes(uint8List);
   }
+
+  /// حقل مورد: أيقونة المورد فوق هالة نيونية شبه شفافة بلون خاص بذلك المورد
+  /// (راجع prompt_resources_final.md §7 — لون موحّد لكل مورد بكل الواجهة).
+  /// يرجع بايتات PNG خام (لا BitmapDescriptor) لاستخدامها مباشرة مع
+  /// GroundOverlay عبر BitmapDescriptor.bytes(..., bitmapScaling: none).
+  static Future<Uint8List> createResourceFieldOverlay({
+    required ui.Image icon,
+    required Color haloColor,
+    double targetSize = 256,
+  }) async {
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    final Offset center = Offset(targetSize / 2, targetSize / 2);
+    final double haloRadius = targetSize / 2;
+
+    final Paint haloPaint = Paint()
+      ..shader = ui.Gradient.radial(
+        center,
+        haloRadius,
+        [
+          haloColor.withValues(alpha: 0.55),
+          haloColor.withValues(alpha: 0.18),
+          haloColor.withValues(alpha: 0.0),
+        ],
+        [0.0, 0.65, 1.0],
+      );
+    canvas.drawCircle(center, haloRadius, haloPaint);
+
+    final Paint ringPaint = Paint()
+      ..color = haloColor.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2.0, targetSize * 0.015);
+    canvas.drawCircle(center, haloRadius * 0.62, ringPaint);
+
+    final double iconSize = targetSize * 0.5;
+    final Rect destRect = Rect.fromLTWH(
+      center.dx - iconSize / 2,
+      center.dy - iconSize / 2,
+      iconSize,
+      iconSize,
+    );
+    canvas.drawImageRect(
+      icon,
+      Rect.fromLTWH(0, 0, icon.width.toDouble(), icon.height.toDouble()),
+      destRect,
+      Paint(),
+    );
+
+    final ui.Picture picture = recorder.endRecording();
+    final ui.Image finalImage = await picture.toImage(targetSize.toInt(), targetSize.toInt());
+    final ByteData? byteData = await finalImage.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
 }

@@ -9,14 +9,20 @@ import '../inbox/inbox_screen.dart';
 import '../../core/services/inbox_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart' as geo;
+import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:provider/provider.dart';
 
 import '../../main.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/clan_service.dart';
 import '../../core/services/player_base_service.dart';
+import '../../core/services/resource_service.dart';
+import '../../core/services/h3_service_interface.dart';
+import '../../core/models/resource_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/map_style.dart';
+import '../../core/utils/marker_generator.dart';
+import '../../core/utils/resource_field_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 
@@ -78,6 +84,37 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   double _placementZoom = _kGroundLevelZoom;
   String? _placementError;
 
+  // ── Player Base Placement (Layer A) ──
+
+  // ── Resource Fields (Layer B — المرحلة 1: عرض + عربة) ──
+  // ~50م — أصغر بوضوح من عرض الخلية السداسية (~300م) فحتى الحقل غير حصري
+  // بصرياً أيضاً بلا حاجة لرسم حدود الخلية إطلاقاً (H3 مخفي تماماً عن
+  // اللاعب — أداة فهرسة داخلية فقط، وليس عنصر واجهة).
+  static const double _kResourceFieldFootprintMeters = 50.0;
+
+  final H3ServiceBase _h3Service = H3ServiceBase();
+  final Map<String, Uint8List> _resourceOverlayBytesByType = {};
+  final Map<String, LatLng> _fieldCenterCache = {};
+  Uint8List? _truckIconBytes;
+  bool _resourceIconsRequested = false;
+  Timer? _convoyAnimationTimer;
+
+  /// الحقول الظاهرة حالياً — محسوبة محلياً وحتمياً من خلايا H3 المحيطة بمركز
+  /// الكاميرا (بلا أي طلب شبكة أو مستند Firestore). تُعاد الحسبة عند كل
+  /// توقّف عن تحريك الخريطة، فتظهر موارد جديدة أينما تحرّك اللاعب الخريطة.
+  List<ResourceFieldModel> _visibleFields = [];
+
+  /// آخر خلية مركز حُسبت لها الحقول — يمنع إعادة الحساب عند حركات مجهرية.
+  String? _lastFieldsCenterCell;
+
+  /// آخر وضع كاميرا معروف — `onCameraIdle` لا يمرّر الموضع، فنلتقطه من
+  /// `onCameraMove` لنعرف أين توقّف اللاعب.
+  CameraPosition? _lastCameraPosition;
+
+  /// سقف نصف قطر البحث بالحلقات (k). عدد الخلايا ينمو تربيعياً
+  /// (3k²+3k+1)، فـk=12 ≈ 469 خلية — أقصى حد مقبول أداءً عند التبعيد.
+  static const int _kMaxFieldRingRadius = 12;
+
   @override
   void initState() {
     super.initState();
@@ -86,6 +123,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
     _resolveInitialCamera();
     _loadBaseIcons();
+    _loadTruckIcon();
   }
 
   /// Resolves the very first camera position from a real GPS fix before the
@@ -115,7 +153,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       _currentZoom = _kGroundLevelZoom;
     });
 
-    _startLocationTracking();
+    _startLocationTracking(pos);
   }
 
   Future<void> _loadBaseIcons() async {
@@ -130,6 +168,97 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     } catch (e) {
       debugPrint('[MainMapScreen] Failed to load base icons: $e');
     }
+  }
+
+  Future<void> _loadTruckIcon() async {
+    try {
+      final data = await rootBundle.load('assets/images/types/truck.png');
+      if (!mounted) return;
+      setState(() => _truckIconBytes = data.buffer.asUint8List());
+    } catch (e) {
+      debugPrint('[MainMapScreen] Failed to load truck icon: $e');
+    }
+  }
+
+  /// يُستدعى من build() (مرة واحدة فقط، بمجرد توفر الإعدادات من Firestore)
+  /// لتوليد أيقونة+هالة كل نوع مورد مرة واحدة (وليس لكل حقل على حدة).
+  Future<void> _maybeLoadResourceIcons(GameConfigModel? config) async {
+    if (_resourceIconsRequested || config == null) return;
+    _resourceIconsRequested = true;
+
+    for (final entry in config.resourceIconPath.entries) {
+      final resourceType = entry.key;
+      final iconImage = await MarkerGenerator.loadUiImage(entry.value);
+      if (iconImage == null) continue;
+      final haloColorValue = config.resourceHaloColor[resourceType] ?? 0xFFFFFFFF;
+      final overlayBytes = await MarkerGenerator.createResourceFieldOverlay(
+        icon: iconImage,
+        haloColor: Color(haloColorValue),
+      );
+      _resourceOverlayBytesByType[resourceType] = overlayBytes;
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// مركز حقل مورد (مشتق من حدود خلية H3، وليس مخزَّناً — راجع resourceFields
+  /// بالمستند: لا حقل موقع مخزَّن إطلاقاً). يُخزَّن مؤقتاً محلياً لتفادي إعادة
+  /// حساب المضلع بكل استدعاء build().
+  LatLng _fieldCenter(String h3IndexHex) {
+    return _fieldCenterCache.putIfAbsent(h3IndexHex, () {
+      final boundary = _h3Service.getHexagonBoundary(BigInt.parse(h3IndexHex, radix: 16));
+      final centroid = centroidOf(boundary); // latlong2.LatLng (H3Service's type)
+      return LatLng(centroid.latitude, centroid.longitude); // google_maps_flutter.LatLng
+    });
+  }
+
+  /// يعيد حساب حقول الموارد الظاهرة حول [center] بشكل حتمي بالكامل محلياً.
+  ///
+  /// لا شبكة، لا Firestore، لا انتظار — الحقول تظهر فوراً. ولأن التوليد
+  /// حتمي من فهرس الخلية وحده، يرى كل اللاعبين نفس الحقول تماماً بلا أي
+  /// مزامنة، والسيرفر يعيد حساب نفس الدالة عند إرسال عربة (راجع
+  /// resource_field_generator.dart ونظيره بـfunctions/resources.js).
+  void _recomputeVisibleFields(LatLng center, double zoom) {
+    final config = context.read<ResourceService>().config;
+    if (config == null) return; // الإعدادات لم تصل بعد — ستُعاد المحاولة
+
+    final centerCell = _h3Service.getH3Index(
+      latlong2.LatLng(center.latitude, center.longitude),
+    );
+    final centerCellHex = centerCell.toRadixString(16);
+
+    // نصف قطر الحلقات مشتق من مستوى التقريب: كلما بعُدنا اتسعت الرقعة
+    // الظاهرة فنحتاج خلايا أكثر. خلية دقة 9 ≈ 300م، وعرض الشاشة يتضاعف
+    // مع كل درجة تبعيد، فـk يتضاعف كذلك.
+    final int ringRadius = zoom >= 18
+        ? 2
+        : zoom >= 16.5
+            ? 4
+            : zoom >= 15
+                ? 7
+                : _kMaxFieldRingRadius;
+
+    // تخطٍّ سريع: نفس الخلية المركزية ونفس النطاق ⇒ لا شيء تغيّر فعلياً.
+    final cacheKey = '$centerCellHex@$ringRadius';
+    if (_lastFieldsCenterCell == cacheKey) return;
+    _lastFieldsCenterCell = cacheKey;
+
+    final densityPercent = config.resourceDensityPercent;
+    final spawnRatio = config.resourceSpawnRatio;
+
+    final cells = _h3Service.getHexagonsInRadius(centerCell, ringRadius);
+    final fields = <ResourceFieldModel>[];
+    for (final cell in cells) {
+      final hex = cell.toRadixString(16);
+      if (!hasResourceField(hex, densityPercent)) continue;
+      fields.add(ResourceFieldModel(
+        id: hex,
+        resourceType: resourceTypeFor(hex, spawnRatio),
+        active: true,
+      ));
+    }
+
+    if (!mounted) return;
+    setState(() => _visibleFields = fields);
   }
 
   /// Real-world meters-per-screen-pixel at [zoom]/[latitude] (standard Web
@@ -162,15 +291,19 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     routeObserver.subscribe(this, ModalRoute.of(context)!);
   }
 
-  Future<void> _startLocationTracking() async {
+  Future<void> _startLocationTracking([geo.Position? initialPosition]) async {
     final locationService = context.read<LocationService>();
     try {
       await locationService.requestPermission();
-      
-      // Force fetch initial location to make dot appear instantly
-      final pos = await locationService.getCurrentPosition();
+
+      // إعادة استخدام الموقع الذي جلبه _resolveInitialCamera بدل طلب GPS
+      // ثانٍ من الصفر — طلب ثانٍ متتالٍ بلا مهلة زمنية على الويب قد يعلَّق
+      // للأبد بلا أي خطأ ظاهر، ما يمنع _onPositionUpdate (وبالتالي بذر
+      // حقول الموارد) من العمل إطلاقاً رغم أن الخريطة تظهر بشكل طبيعي.
+      final pos = initialPosition ??
+          await locationService.getCurrentPosition().timeout(const Duration(seconds: 8));
       _onPositionUpdate(pos);
-      
+
       _locationSub = locationService.positionStream.listen(_onPositionUpdate);
     } catch (e) {
       debugPrint('[MainMapScreen] Location error: $e');
@@ -198,6 +331,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     });
 
     _updateMarkers();
+    _recomputeVisibleFields(LatLng(position.latitude, position.longitude), _currentZoom);
 
     if (_googleMapController != null && !_isWarRoomMode) {
       _googleMapController?.animateCamera(
@@ -352,6 +486,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   void dispose() {
     routeObserver.unsubscribe(this);
     _locationSub?.cancel();
+    _convoyAnimationTimer?.cancel();
     _googleMapController?.dispose();
     super.dispose();
   }
@@ -470,6 +605,80 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     );
   }
 
+  /// استيفاء خطي لموقع العربة: نصف الرحلة الأول قاعدة←حقل، والثاني حقل←قاعدة.
+  LatLng _interpolateConvoyPosition(LatLng base, LatLng field, double progress) {
+    if (progress <= 0.5) {
+      final t = progress / 0.5;
+      return LatLng(
+        base.latitude + (field.latitude - base.latitude) * t,
+        base.longitude + (field.longitude - base.longitude) * t,
+      );
+    }
+    final t = (progress - 0.5) / 0.5;
+    return LatLng(
+      field.latitude + (base.latitude - field.latitude) * t,
+      field.longitude + (base.longitude - field.longitude) * t,
+    );
+  }
+
+  void _manageConvoyAnimationTimer(bool shouldBeActive) {
+    if (shouldBeActive && _convoyAnimationTimer == null) {
+      _convoyAnimationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!shouldBeActive && _convoyAnimationTimer != null) {
+      _convoyAnimationTimer?.cancel();
+      _convoyAnimationTimer = null;
+    }
+  }
+
+  static const Map<String, String> _resourceArabicNames = {
+    'iron': 'حديد',
+    'oil': 'نفط',
+    'electronicScrap': 'خردة تقنية',
+    'gold': 'ذهب',
+  };
+
+  void _showResourceFieldSheet(ResourceFieldModel field) {
+    final iconAssetPath = context.read<ResourceService>().config?.resourceIconPath[field.resourceType];
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => _ResourceFieldSheet(
+        resourceArabicName: _resourceArabicNames[field.resourceType] ?? field.resourceType,
+        iconAssetPath: iconAssetPath,
+        onSendConvoy: () async {
+          final resourceService = context.read<ResourceService>();
+          final config = resourceService.config;
+          if (config != null && resourceService.activeConvoyCount >= config.convoyConcurrentLimit) {
+            Navigator.pop(sheetContext);
+            _showSnack('لديك عربتان بالطريق بالفعل — انتظر عودة إحداهما', isError: true);
+            return;
+          }
+          Navigator.pop(sheetContext);
+          final error = await resourceService.sendConvoy(field.id);
+          if (!mounted) return;
+          if (error == null) {
+            _showSnack('انطلقت العربة! ستصلك المكافأة تلقائياً عند عودتها');
+          } else {
+            _showSnack(error, isError: true);
+          }
+        },
+      ),
+    );
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, textAlign: TextAlign.center),
+        backgroundColor: isError ? AppTheme.cyberRed : Colors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   void _onMapCreated(GoogleMapController controller) async {
     _googleMapController = controller;
 
@@ -530,6 +739,57 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       }
     }
 
+    // ── Layer B — حقول الموارد (المرحلة 1: عرض ثابت + عربة) ──
+    final resourceService = context.watch<ResourceService>();
+    _maybeLoadResourceIcons(resourceService.config);
+
+    // الإعدادات تصل من Firestore بعد استقرار الكاميرا غالباً، وعندها يكون
+    // _recomputeVisibleFields قد عاد مبكراً بلا حساب (ولا onCameraIdle آخر
+    // يأتي لأن اللاعب لم يحرّك شيئاً). هذه أول حسبة بمجرد توفرها.
+    if (resourceService.config != null && _lastFieldsCenterCell == null) {
+      final cam = _lastCameraPosition ?? _initialCamera;
+      if (cam != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _recomputeVisibleFields(cam.target, cam.zoom);
+        });
+      }
+    }
+
+    final Map<String, LatLng> fieldPositionById = {};
+    for (final field in _visibleFields) {
+      final overlayBytes = _resourceOverlayBytesByType[field.resourceType];
+      if (overlayBytes == null) continue;
+      final center = _fieldCenter(field.id);
+      fieldPositionById[field.id] = center;
+      allGroundOverlays.add(GroundOverlay.fromBounds(
+        groundOverlayId: GroundOverlayId('field_${field.id}'),
+        image: BitmapDescriptor.bytes(overlayBytes, bitmapScaling: MapBitmapScaling.none),
+        bounds: _boundsAroundMeters(center, _kResourceFieldFootprintMeters),
+        zIndex: 130,
+        onTap: () => _showResourceFieldSheet(field),
+      ));
+    }
+
+    // عربات الجمع النشطة: علامة شاحنة متحركة فعلياً (استيفاء خطي: قاعدة →
+    // حقل → قاعدة)، وليست GroundOverlay لأنها عنصر متحرك لا "جزء ثابت من
+    // الخريطة". يشغّل مؤقت تحديث دوري طالما توجد عربة نشطة واحدة فأكثر.
+    final Set<Marker> convoyMarkers = {};
+    if (_truckIconBytes != null && baseService.myBase != null) {
+      for (final convoy in resourceService.myConvoys) {
+        if (!convoy.isEnRoute) continue;
+        final fieldPos = fieldPositionById[convoy.fieldId] ?? _fieldCenter(convoy.fieldId);
+        final position = _interpolateConvoyPosition(baseService.myBase!, fieldPos, convoy.progressFraction());
+        convoyMarkers.add(Marker(
+          markerId: MarkerId('convoy_${convoy.id}'),
+          position: position,
+          icon: BitmapDescriptor.bytes(_truckIconBytes!, width: 40, height: 40),
+          anchor: const Offset(0.5, 0.5),
+          zIndexInt: 160,
+        ));
+      }
+    }
+    _manageConvoyAnimationTimer(convoyMarkers.isNotEmpty);
+
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       body: Stack(
@@ -541,6 +801,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               style: darkMapStyle,
               onMapCreated: _onMapCreated,
               onCameraMove: (position) {
+                _lastCameraPosition = position;
                 if ((position.zoom - _currentZoom).abs() >= 1.0) {
                   _currentZoom = position.zoom;
                   _updateMarkers();
@@ -549,8 +810,15 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                   _onPlacementCameraMove(position);
                 }
               },
+              // بمجرد توقّف اللاعب عن تحريك الخريطة، تُحسب حقول المنطقة
+              // الجديدة محلياً وتظهر فوراً — فالموارد منتشرة بكل مكان
+              // يذهب إليه، لا حول موقعه الأول فقط.
+              onCameraIdle: () {
+                final cam = _lastCameraPosition;
+                if (cam != null) _recomputeVisibleFields(cam.target, cam.zoom);
+              },
               initialCameraPosition: _initialCamera!,
-              markers: _markers,
+              markers: {..._markers, ...convoyMarkers},
               groundOverlays: allGroundOverlays,
               myLocationEnabled: true, // Native blue dot works best
               myLocationButtonEnabled: false,
@@ -927,6 +1195,66 @@ class _BasePlacementPanel extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Resource Field Bottom Sheet (send-convoy only, phase 1) ───
+class _ResourceFieldSheet extends StatelessWidget {
+  final String resourceArabicName;
+  final String? iconAssetPath;
+  final VoidCallback onSendConvoy;
+
+  const _ResourceFieldSheet({
+    required this.resourceArabicName,
+    required this.iconAssetPath,
+    required this.onSendConvoy,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (iconAssetPath != null)
+              Image.asset(iconAssetPath!, width: 72, height: 72)
+            else
+              const Icon(Icons.diamond, color: AppTheme.neonCyan, size: 56),
+            const SizedBox(height: 12),
+            Text(
+              'حقل $resourceArabicName',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppTheme.neonCyan,
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'الحصاد بالحضور الفعلي — قريباً',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onSendConvoy,
+                icon: const Icon(Icons.local_shipping),
+                label: const Text('أرسل عربة'),
+              ),
             ),
           ],
         ),

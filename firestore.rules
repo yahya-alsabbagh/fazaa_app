@@ -10,13 +10,40 @@ service cloud.firestore {
     // Anyone signed in can read (needed for clan rosters, online status,
     // leaderboards). Only the owner can write their own profile —
     // covers _setOnlineStatus, _createInitialUser, updatePlayerName,
-    // and all energy/gold/power self-updates in clan_service.dart.
+    // and all energy/power self-updates in clan_service.dart.
+    //
+    // `resources` (iron/oil/electronicScrap harvested via the resources
+    // system) is server-only — never writable by the client, only by
+    // sendConvoy/collectConvoy (Admin SDK, bypasses this rule).
+    //
+    // `gold` is the same currency spent on clan creation (deductGold/
+    // createClan already write it directly) AND now also earned from
+    // gold resource fields via collectConvoy. Client may still DECREASE
+    // it directly (spending, unchanged from before) but may never
+    // INCREASE it — any gain must come from a Cloud Function.
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.auth.uid == uid;
+
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && !('resources' in request.resource.data);
+
+      allow update: if isSignedIn() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resources'])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['gold'])
+          || !('gold' in resource.data)                     // أول تعيين فعلي (_createInitialUser) — مسموح
+          || request.resource.data.gold <= resource.data.gold // بعدها: إنقاص فقط (إنفاق)
+        );
 
       match /inbox/{messageId} {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+
+      // Daily presence/convoy counters — server-only (sendConvoy/
+      // harvestResource). Client may read to render cap progress.
+      match /dailyCounters/{dayKey} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow write: if false;
       }
     }
 
@@ -78,6 +105,31 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.ownerId == uid;
       allow update, delete: if false;
+    }
+
+    // ── حقول الموارد: لا مجموعة Firestore لها إطلاقاً ──────────────
+    // Layer B — الحقول تُولَّد حتمياً من فهرس خلية H3 على العميل والسيرفر
+    // بنفس الدالة تماماً (lib/core/utils/resource_field_generator.dart و
+    // functions/resources.js)، فيرى كل اللاعبين نفس الحقول بلا أي تخزين
+    // ولا مزامنة. لا شيء هنا يحتاج قاعدة أمان.
+
+    // ── convoys/{convoyId} ─────────────────────────────────────────
+    // قراءة لصاحبها فقط بهذه المرحلة (لا نظام كمين/قتال بعد يحتاج رؤية
+    // قوافل لاعبين آخرين). الكتابة عبر sendConvoy/collectConvoy فقط.
+    match /convoys/{convoyId} {
+      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ── config/game_core_config ───────────────────────────────────
+    // Single reference doc: every tunable economy number (harvest/convoy
+    // math, resource icons/colors/spawn ratios). Read-only to clients —
+    // no admin panel wired to this yet, so edits happen via Firebase
+    // Console directly. Cloud Functions read it with the Admin SDK,
+    // bypassing this rule entirely.
+    match /config/game_core_config {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
 
     // ── system/counters ──────────────────────────────────────────

@@ -17,7 +17,8 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   int _energy = 100;
   int _captureCount = 0;
   int _power = 0;
-  
+  Map<String, int> _resources = const {};
+
   bool _isInit = false;
   String _playerName = 'لاعب';
   Timer? _energyTimer;
@@ -33,6 +34,8 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   int get power => _power;
   bool get isInit => _isInit;
   String get playerName => _playerName;
+  // موارد نظام الحصاد (حديد/نفط/خردة تقنية) — الذهب عملة موحّدة، يبقى بـ[userGold].
+  Map<String, int> get resources => _resources;
 
   @override
   void dispose() {
@@ -114,6 +117,10 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
         _energy = data['energy'] ?? 100;
         _captureCount = data['captureCount'] ?? 0;
         _power = data['power'] ?? 0;
+        final rawResources = data['resources'];
+        _resources = rawResources is Map
+            ? rawResources.map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0))
+            : const {};
         if (data.containsKey('playerName')) {
           _playerName = data['playerName'];
         } else if (_playerName == 'لاعب') {

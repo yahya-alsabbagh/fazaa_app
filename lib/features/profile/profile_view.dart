@@ -317,15 +317,37 @@ class _StatusCardState extends State<StatusCard> {
                 ),
                 const SizedBox(height: 24),
 
-                // Currency Row
+                // Currency & Resources Row — كلها حية من Firestore عبر
+                // ClanService (لا نص وهمي/ثابت — راجع resources.js).
                 Directionality(
                   textDirection: TextDirection.rtl,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: ${context.watch<ClanService>().userGold}', color: Colors.amber),
-                      _buildCurrencyItem(icon: Icons.account_balance_wallet, label: 'دينار: 12,000', color: Colors.greenAccent),
-                    ],
+                  child: Consumer<ClanService>(
+                    builder: (context, clan, child) {
+                      final resources = clan.resources;
+                      return Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: ${clan.userGold}', color: Colors.amber),
+                          _buildResourceItem(
+                            assetPath: 'assets/images/rss/iron.png',
+                            label: 'حديد: ${resources['iron'] ?? 0}',
+                            color: const Color(0xFF9AA5B1),
+                          ),
+                          _buildResourceItem(
+                            assetPath: 'assets/images/rss/oil.png',
+                            label: 'نفط: ${resources['oil'] ?? 0}',
+                            color: const Color(0xFF3A2E1F),
+                          ),
+                          _buildResourceItem(
+                            assetPath: 'assets/images/rss/scrap.png',
+                            label: 'خردة: ${resources['electronicScrap'] ?? 0}',
+                            color: const Color(0xFF00E5B0),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -391,6 +413,28 @@ class _StatusCardState extends State<StatusCard> {
           ),
         ));
       },
+    );
+  }
+
+  Widget _buildResourceItem({required String assetPath, required String label, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(assetPath, width: 20, height: 20),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
     );
   }
 

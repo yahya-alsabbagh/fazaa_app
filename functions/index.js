@@ -146,3 +146,6 @@ exports.cleanupOrphanedTerritories = functions.firestore
     console.log(`[cleanupOrphanedTerritories] Deleted ${orphaned.size} territories for deleted user ${uid}`);
     return null;
   });
+
+// Layer B — نظام الموارد العادية (المرحلة 1: عرض + عربة). راجع resources.js
+Object.assign(exports, require("./resources"));
