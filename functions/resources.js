@@ -13,6 +13,7 @@ const h3 = require("h3-js");
 //
 // ⚠️ الحساب مقيَّد عمداً بأعداد صغيرة كي تبقى القيم الوسيطة تحت 2^38 فتعطي
 // نفس النتيجة تماماً على dart2js (int = double بدقة 53 بت) وعلى Node.
+const H3_RESOLUTION = 9; // دقة حقول الموارد المعتمدة (CLAUDE.md §9.3)
 const HASH_MODULUS = 2147483647; // 2^31 - 1
 const HASH_MULTIPLIER = 131;
 
@@ -105,14 +106,23 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
   }
   const uid = context.auth.uid;
   const { fieldId } = data;
-  if (typeof fieldId !== "string" || !fieldId) {
+  // التحقق من أن الفهرس خلية H3 حقيقية بالدقة المعتمدة **قبل** أي استخدام:
+  // h3.cellToLatLng لا يرمي خطأً على مدخل فاسد بل يرجع [0,0]، فكان معرّف
+  // مختلَق ينتج عربة "لخليج غينيا" على بعد آلاف الكيلومترات بزمن سفر بأيام.
+  if (typeof fieldId !== "string" || !fieldId ||
+      !h3.isValidCell(fieldId) || h3.getResolution(fieldId) !== H3_RESOLUTION) {
     throw new functions.https.HttpsError("invalid-argument", "معرّف حقل غير صالح");
   }
 
   const db = admin.firestore();
-  const config = await getGameCoreConfig();
 
-  const baseSnap = await db.collection("playerBases").doc(uid).get();
+  // إعداد اللعبة ووثيقة القاعدة قراءتان مستقلتان تماماً — تُنفَّذان بالتوازي
+  // بدل التسلسل لتقليل زمن الانتظار قبل انطلاق العربة فعلياً (بلا أي تغيير
+  // بعدد القراءات نفسها، فلا كلفة إضافية بالفوترة).
+  const [config, baseSnap] = await Promise.all([
+    getGameCoreConfig(),
+    db.collection("playerBases").doc(uid).get(),
+  ]);
   if (!baseSnap.exists) {
     throw new functions.https.HttpsError("failed-precondition", "يجب بناء قاعدة أولاً");
   }
@@ -127,19 +137,29 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
   }
   const resourceType = resourceTypeFor(fieldId, config.resourceSpawnRatio);
 
+  // قيمة سالبة (أو غير موجودة) بـdailyCapConvoyPerResource = بلا سقف يومي
+  // إطلاقاً — تبقى الآلية نفسها متاحة لإعادة تفعيلها لاحقاً برقم موجب من
+  // أي لوحة تحكم بلا أي تعديل كود، بلا داعٍ لحذف هذا الفحص أو العدّاد.
+  const dailyCap = config.dailyCapConvoyPerResource ?? -1;
   const todayKey = getBaghdadDayKey();
   const counterRef = db.collection("users").doc(uid).collection("dailyCounters").doc(todayKey);
-  const counterSnap = await counterRef.get();
-  const convoyCount = counterSnap.exists ? (counterSnap.data().convoy?.[resourceType] || 0) : 0;
-  if (convoyCount >= config.dailyCapConvoyPerResource) {
-    throw new functions.https.HttpsError("resource-exhausted", "بلغت السقف اليومي لعربات هذا المورد");
-  }
 
-  const activeConvoys = await db.collection("convoys")
-    .where("ownerId", "==", uid)
-    .where("status", "==", "enRoute")
-    .limit(config.convoyConcurrentLimit + 1)
-    .get();
+  // عدّاد اليوم (إن وُجد سقف) وعدد العربات النشطة قراءتان مستقلتان أخريان —
+  // بالتوازي لنفس السبب أعلاه.
+  const [counterSnap, activeConvoys] = await Promise.all([
+    dailyCap >= 0 ? counterRef.get() : Promise.resolve(null),
+    db.collection("convoys")
+      .where("ownerId", "==", uid)
+      .where("status", "==", "enRoute")
+      .limit(config.convoyConcurrentLimit + 1)
+      .get(),
+  ]);
+  if (dailyCap >= 0) {
+    const convoyCount = counterSnap.exists ? (counterSnap.data().convoy?.[resourceType] || 0) : 0;
+    if (convoyCount >= dailyCap) {
+      throw new functions.https.HttpsError("resource-exhausted", "بلغت السقف اليومي لعربات هذا المورد");
+    }
+  }
   if (activeConvoys.size >= config.convoyConcurrentLimit) {
     throw new functions.https.HttpsError("resource-exhausted", "لديك عربتان بالطريق بالفعل");
   }
@@ -150,25 +170,29 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
   const now = Date.now();
 
   const convoyRef = db.collection("convoys").doc();
-  await convoyRef.set({
-    ownerId: uid,
-    fieldId,
-    resourceType,
-    distanceKm,
-    departAt: admin.firestore.Timestamp.fromMillis(now),
-    oneWayDurationMs,
-    arriveAtFieldAt: admin.firestore.Timestamp.fromMillis(now + oneWayDurationMs),
-    returnAt: admin.firestore.Timestamp.fromMillis(now + 2 * oneWayDurationMs),
-    status: "enRoute",
-    quantity: null,
-    critTier: null,
-    ambushStatus: "none",
-    collectedAt: null,
-  });
 
-  await counterRef.set({
-    convoy: { [resourceType]: admin.firestore.FieldValue.increment(1) },
-  }, { merge: true });
+  // كتابتا وثيقة العربة وعدّاد اليوم مستقلتان (وثيقتان مختلفتان تماماً) —
+  // بالتوازي أيضاً بدل التسلسل.
+  await Promise.all([
+    convoyRef.set({
+      ownerId: uid,
+      fieldId,
+      resourceType,
+      distanceKm,
+      departAt: admin.firestore.Timestamp.fromMillis(now),
+      oneWayDurationMs,
+      arriveAtFieldAt: admin.firestore.Timestamp.fromMillis(now + oneWayDurationMs),
+      returnAt: admin.firestore.Timestamp.fromMillis(now + 2 * oneWayDurationMs),
+      status: "enRoute",
+      quantity: null,
+      critTier: null,
+      ambushStatus: "none",
+      collectedAt: null,
+    }),
+    counterRef.set({
+      convoy: { [resourceType]: admin.firestore.FieldValue.increment(1) },
+    }, { merge: true }),
+  ]);
 
   return {
     convoyId: convoyRef.id,
@@ -191,7 +215,17 @@ exports.collectConvoy = functions.https.onCall(async (data, context) => {
 
   const db = admin.firestore();
   const convoyRef = db.collection("convoys").doc(convoyId);
-  const convoySnap = await convoyRef.get();
+  const userRef = db.collection("users").doc(uid);
+
+  // أربع قراءات مستقلة تماماً — بالتوازي بدل التسلسل (نفس أسلوب sendConvoy)
+  // لتقليل زمن الانتظار قبل تسليم المورد فور دخول العربة للقاعدة.
+  const [convoySnap, config, userSnap, baseSnap] = await Promise.all([
+    convoyRef.get(),
+    getGameCoreConfig(),
+    userRef.get(),
+    db.collection("playerBases").doc(uid).get(),
+  ]);
+
   if (!convoySnap.exists || convoySnap.data().ownerId !== uid) {
     throw new functions.https.HttpsError("not-found", "العربة غير موجودة");
   }
@@ -207,9 +241,6 @@ exports.collectConvoy = functions.https.onCall(async (data, context) => {
     });
   }
 
-  const config = await getGameCoreConfig();
-  const userRef = db.collection("users").doc(uid);
-  const [userSnap, baseSnap] = await Promise.all([userRef.get(), db.collection("playerBases").doc(uid).get()]);
   const playerLevel = userSnap.exists ? (userSnap.data().level || 1) : 1;
 
   let isWithinHomeland = false;

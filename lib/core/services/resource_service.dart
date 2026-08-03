@@ -38,7 +38,11 @@ class ResourceService extends ChangeNotifier {
 
     _listenToConfig();
 
-    _autoCollectTimer = Timer.periodic(const Duration(seconds: 30), (_) => _autoCollectReadyConvoys());
+    // نصف ثانية (لا ثانيتان) — تقليل الفجوة الظاهرة بين لحظة وصول العدّاد
+    // التنازلي للصفر وبين تنفيذ الاستلام الفعلي، فلا تبدو العربة "متجمدة" عند
+    // القاعدة. تكرار الفحص لا يزيد عدد نداءات collectConvoy الفعلية (نداء
+    // واحد فقط لكل عربة بفضل _collectInFlight)، فقط يكتشف جاهزيتها أسرع.
+    _autoCollectTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _autoCollectReadyConvoys());
   }
 
   void _listenToConfig() {
@@ -81,17 +85,36 @@ class ResourceService extends ChangeNotifier {
 
   Future<String?> collectConvoy(String convoyId) async {
     try {
-      await FirebaseFunctions.instance.httpsCallable('collectConvoy').call({'convoyId': convoyId});
+      final result = await FirebaseFunctions.instance
+          .httpsCallable('collectConvoy')
+          .call({'convoyId': convoyId});
+      final data = (result.data as Map?)?.cast<String, dynamic>();
+      if (data != null) {
+        _rewards.add(ConvoyReward(
+          resourceType: data['resourceType'] as String? ?? 'iron',
+          quantity: (data['quantity'] as num?)?.toInt() ?? 0,
+          critTier: (data['critTier'] as num?)?.toInt() ?? 1,
+        ));
+      }
       return null;
     } on FirebaseFunctionsException catch (e) {
       return _arabicMessageFor(e);
     }
   }
 
+  /// الاستلام يتم تلقائياً بالخلفية، فبلا هذا البثّ لن يعرف اللاعب أبداً أنه
+  /// حصل على شيء. الواجهة تشترك به لتعرض إشعار المكافأة.
+  final StreamController<ConvoyReward> _rewards = StreamController<ConvoyReward>.broadcast();
+  Stream<ConvoyReward> get rewards => _rewards.stream;
+
+  /// يمنع إطلاق استلام ثانٍ لنفس العربة أثناء انتظار رد الأول (المؤقت يدور
+  /// كل 30 ثانية، والنداء قد يستغرق أطول ⇒ إشعار مكرر ومكافأة مضاعفة ظاهرياً).
+  final Set<String> _collectInFlight = {};
+
   void _autoCollectReadyConvoys() {
     for (final convoy in _myConvoys) {
-      if (convoy.isEnRoute && convoy.hasReturned) {
-        collectConvoy(convoy.id);
+      if (convoy.isEnRoute && convoy.hasReturned && _collectInFlight.add(convoy.id)) {
+        collectConvoy(convoy.id).whenComplete(() => _collectInFlight.remove(convoy.id));
       }
     }
   }
@@ -116,6 +139,7 @@ class ResourceService extends ChangeNotifier {
     _convoysSub?.cancel();
     _configSub?.cancel();
     _autoCollectTimer?.cancel();
+    _rewards.close();
     super.dispose();
   }
 }

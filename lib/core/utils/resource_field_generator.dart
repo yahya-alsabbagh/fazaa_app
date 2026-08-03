@@ -35,6 +35,23 @@ bool hasResourceField(String h3IndexHex, double densityPercent) {
   return _hash(h3IndexHex, 7) % 10000 < densityPercent * 100;
 }
 
+/// إزاحة تجميلية (شمال/شرق بالأمتار) عن مركز الخلية الهندسي — تكسر النمط
+/// الشبكي الواضح الذي يظهر إن رُسم كل حقل تماماً على مركز خليته (خصوصاً
+/// عند كثافة قريبة من 100%، حيث تصبح شبكة H3 السداسية الأساسية بادية
+/// بصرياً بمجرد رسم أيقونة بكل خلية، رغم أنها "مخفية" من ناحية عدم رسم
+/// حدودها). **بصري بحت**: معرّف الحقل (فهرس H3) لا يتغيّر إطلاقاً ولا أي
+/// حساب سيرفري يتأثر — فقط أين تُرسم الأيقونة على شاشة العميل.
+({double northMeters, double eastMeters}) jitterOffsetMeters(
+  String h3IndexHex,
+  double maxOffsetMeters,
+) {
+  double signedFraction(int salt) => (_hash(h3IndexHex, salt) % 2001 - 1000) / 1000;
+  return (
+    northMeters: signedFraction(911) * maxOffsetMeters,
+    eastMeters: signedFraction(1013) * maxOffsetMeters,
+  );
+}
+
 /// نوع المورد بهذه الخلية — سحب موزون حتمي حسب `resourceSpawnRatio`.
 /// يُستدعى فقط بعد التأكد من [hasResourceField].
 String resourceTypeFor(String h3IndexHex, Map<String, double> spawnRatio) {

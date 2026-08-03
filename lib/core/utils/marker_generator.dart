@@ -115,10 +115,14 @@ class MarkerGenerator {
   /// (راجع prompt_resources_final.md §7 — لون موحّد لكل مورد بكل الواجهة).
   /// يرجع بايتات PNG خام (لا BitmapDescriptor) لاستخدامها مباشرة مع
   /// GroundOverlay عبر BitmapDescriptor.bytes(..., bitmapScaling: none).
+  /// [iconFraction] نسبة قطر أيقونة المورد من قطر الهالة. عند مضاعفة قطر
+  /// الهالة الواقعي (_kResourceFieldFootprintMeters) تُنصَّف هذه النسبة كي
+  /// تبقى الأيقونة بنفس حجمها الفعلي على الأرض ولا تتضخم معها.
   static Future<Uint8List> createResourceFieldOverlay({
     required ui.Image icon,
     required Color haloColor,
     double targetSize = 256,
+    double iconFraction = 0.25,
   }) async {
     final ui.PictureRecorder recorder = ui.PictureRecorder();
     final Canvas canvas = Canvas(recorder);
@@ -144,7 +148,7 @@ class MarkerGenerator {
       ..strokeWidth = math.max(2.0, targetSize * 0.015);
     canvas.drawCircle(center, haloRadius * 0.62, ringPaint);
 
-    final double iconSize = targetSize * 0.5;
+    final double iconSize = targetSize * iconFraction;
     final Rect destRect = Rect.fromLTWH(
       center.dx - iconSize / 2,
       center.dy - iconSize / 2,
@@ -161,6 +165,42 @@ class MarkerGenerator {
     final ui.Picture picture = recorder.endRecording();
     final ui.Image finalImage = await picture.toImage(targetSize.toInt(), targetSize.toInt());
     final ByteData? byteData = await finalImage.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
+
+  /// شارة عداد تنازلي صغيرة (نص "MM:SS" على خلفية داكنة نصف شفافة). تُولَّد
+  /// من جديد كل ثانية أثناء رحلة عربة نشطة — حجمها الصغير يجعل ذلك رخيصاً
+  /// حسابياً حتى مع عربتين متزامنتين (الحد الأقصى بالمواصفات).
+  static Future<Uint8List> createCountdownLabel(
+    String text, {
+    double fontSize = 22,
+    Color textColor = Colors.white,
+    Color backgroundColor = const Color(0xE6111111),
+  }) async {
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: textColor, fontSize: fontSize, fontWeight: FontWeight.bold),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    const paddingH = 14.0, paddingV = 6.0;
+    final width = textPainter.width + paddingH * 2;
+    final height = textPainter.height + paddingV * 2;
+
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, width, height),
+      Radius.circular(height / 2),
+    );
+    canvas.drawRRect(rrect, Paint()..color = backgroundColor);
+    textPainter.paint(canvas, Offset(paddingH, paddingV));
+
+    final ui.Picture picture = recorder.endRecording();
+    final ui.Image image = await picture.toImage(width.ceil(), height.ceil());
+    final ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     return byteData!.buffer.asUint8List();
   }
 }

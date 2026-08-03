@@ -84,6 +84,20 @@ class ConvoyModel {
   }
 }
 
+/// مكافأة عربة عادت واستُلمت — تُبثّ من `ResourceService.rewards` لتعرضها
+/// الواجهة. الاستلام تلقائي بالخلفية، فبلا هذا لن يعرف اللاعب أنه ربح شيئاً.
+class ConvoyReward {
+  final String resourceType;
+  final int quantity;
+  final int critTier; // 1 = عادي، 2 = ×2، 3 = ×3
+
+  const ConvoyReward({
+    required this.resourceType,
+    required this.quantity,
+    required this.critTier,
+  });
+}
+
 /// إعدادات اللعبة المركزية (`config/game_core_config`) — القيم الوحيدة التي
 /// يحتاجها العميل مباشرة (عرض بصري وحدود واجهة)؛ كل الحسابات الفعلية تتم
 /// سيرفرياً حصراً (راجع resources.js).

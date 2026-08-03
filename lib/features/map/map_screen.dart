@@ -45,6 +45,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   // ── Location Stream ─────────────────────────────────────
   StreamSubscription<geo.Position>? _locationSub;
+  StreamSubscription<ConvoyReward>? _rewardSub;
 
 
 
@@ -78,6 +79,14 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   Uint8List? _myBaseIconBytes;
   Uint8List? _enemyBaseIconBytes;
+  // BitmapDescriptor مخبَّأة (لا تُبنى فقط من البايتات الخام) — راجع التعليق
+  // فوق _resourceOverlayDescriptorByType لسبب أهمية هذا التخبئة تحديداً.
+  // النوع BytesMapBitmap (لا BitmapDescriptor) عمداً: هو نفس نوع الإرجاع
+  // الفعلي لـ BitmapDescriptor.bytes(...)، ويرث من MapBitmap ثم
+  // BitmapDescriptor، فيصلح لسياقي GroundOverlay.image وMarker.icon معاً.
+  BytesMapBitmap? _myBaseIconDescriptor;
+  BytesMapBitmap? _enemyBaseIconDescriptor;
+  BytesMapBitmap? _truckIconDescriptor;
   bool _hasShownBuildPrompt = false;
   bool _isPlacingBase = false;
   LatLng? _pendingBasePosition;
@@ -87,17 +96,40 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   // ── Player Base Placement (Layer A) ──
 
   // ── Resource Fields (Layer B — المرحلة 1: عرض + عربة) ──
-  // ~50م — أصغر بوضوح من عرض الخلية السداسية (~300م) فحتى الحقل غير حصري
-  // بصرياً أيضاً بلا حاجة لرسم حدود الخلية إطلاقاً (H3 مخفي تماماً عن
-  // اللاعب — أداة فهرسة داخلية فقط، وليس عنصر واجهة).
-  static const double _kResourceFieldFootprintMeters = 50.0;
+  // قطر هالة الحقل بالأمتار الواقعية. ضوعف (50م → 100م) بطلب صريح من
+  // المستخدم لتوضيح "هالة الجمع" حول المورد. يبقى أصغر من تباعد الخلايا
+  // (~300م) فلا تتداخل هالتان، وتبقى شبكة H3 نفسها مخفية تماماً عن اللاعب
+  // (أداة فهرسة داخلية فقط، لا عنصر واجهة). أيقونة المورد داخلها لم يتغير
+  // حجمها الفعلي — راجع iconFraction بـMarkerGenerator.
+  static const double _kResourceFieldFootprintMeters = 100.0;
+
+  // إزاحة تجميلية قصوى (شمال/شرق) عن مركز الخلية الهندسي — تكسر مظهر
+  // "الشبكة السداسية الواضحة" الذي يظهر عند رسم كل حقل بدقة على مركز خليته
+  // (خصوصاً بكثافة 100%). محدودة تحت ثلث تباعد الخلايا (~300م) لتفادي
+  // اقتراب حقلين مجاورين لبعضهما أكثر من اللازم بصرياً.
+  static const double _kResourceFieldJitterMeters = 90.0;
+
+  // truck.png صورة جانبية ومقدمتها تتجه غرباً عند rotation=0 (وليس شمالاً).
+  // تُستخدم لتصحيح Marker.rotation فتُدار العربة فعلياً نحو وجهتها الحقيقية.
+  static const double _kTruckImageFacingBearing = 270.0;
 
   final H3ServiceBase _h3Service = H3ServiceBase();
-  final Map<String, Uint8List> _resourceOverlayBytesByType = {};
+  // ⚠️ BitmapDescriptor.bytes(...) لا يطبّق أي مساواة قيمية (لا `==` ولا
+  // `hashCode` مُعرَّفان بـBytesMapBitmap إطلاقاً) — فكل استدعاء ينتج كائناً
+  // "مختلفاً" حتى ببايتات مطابقة تماماً. وبما أن GroundOverlay.== يقارن
+  // حقل `image` بهذا الشكل، فإعادة بناء BitmapDescriptor داخل build() يجعل
+  // كل حقل مورد "يبدو متغيّراً" بكل مرة يعمل بها مؤقت حركة العربة (10
+  // مرات/ثانية) — فيهدم الإضافة الأصلية ويعيد إنشاءها بالكامل على مستوى
+  // الخريطة الأصلية بلا داعٍ، وهذا بالضبط سبب التقطّع المرئي. الحل: بناء
+  // BitmapDescriptor **مرة واحدة فقط** لكل نوع مورد (4 أنواع فقط) وتخبئته،
+  // لا بايتاته الخام فقط.
+  final Map<String, BytesMapBitmap> _resourceOverlayDescriptorByType = {};
   final Map<String, LatLng> _fieldCenterCache = {};
   Uint8List? _truckIconBytes;
+  final Map<String, Uint8List> _countdownLabelBytes = {};
   bool _resourceIconsRequested = false;
   Timer? _convoyAnimationTimer;
+  Timer? _convoyPositionTimer;
 
   /// الحقول الظاهرة حالياً — محسوبة محلياً وحتمياً من خلايا H3 المحيطة بمركز
   /// الكاميرا (بلا أي طلب شبكة أو مستند Firestore). تُعاد الحسبة عند كل
@@ -124,6 +156,15 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     _resolveInitialCamera();
     _loadBaseIcons();
     _loadTruckIcon();
+
+    // الاستلام يحدث تلقائياً بالخلفية عند عودة العربة، فبلا هذا الإشعار لن
+    // يلاحظ اللاعب أنه حصل على موارد إطلاقاً.
+    _rewardSub = context.read<ResourceService>().rewards.listen((reward) {
+      if (!mounted) return;
+      final name = _resourceArabicNames[reward.resourceType] ?? reward.resourceType;
+      final crit = reward.critTier > 1 ? ' (حصاد حرج ×${reward.critTier}!)' : '';
+      _showSnack('عادت العربة ومعها ${reward.quantity} $name$crit');
+    });
   }
 
   /// Resolves the very first camera position from a real GPS fix before the
@@ -164,6 +205,10 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       setState(() {
         _myBaseIconBytes = myData.buffer.asUint8List();
         _enemyBaseIconBytes = enemyData.buffer.asUint8List();
+        _myBaseIconDescriptor =
+            BitmapDescriptor.bytes(_myBaseIconBytes!, bitmapScaling: MapBitmapScaling.none);
+        _enemyBaseIconDescriptor =
+            BitmapDescriptor.bytes(_enemyBaseIconBytes!, bitmapScaling: MapBitmapScaling.none);
       });
     } catch (e) {
       debugPrint('[MainMapScreen] Failed to load base icons: $e');
@@ -174,7 +219,10 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     try {
       final data = await rootBundle.load('assets/images/types/truck.png');
       if (!mounted) return;
-      setState(() => _truckIconBytes = data.buffer.asUint8List());
+      setState(() {
+        _truckIconBytes = data.buffer.asUint8List();
+        _truckIconDescriptor = BitmapDescriptor.bytes(_truckIconBytes!, width: 40, height: 40);
+      });
     } catch (e) {
       debugPrint('[MainMapScreen] Failed to load truck icon: $e');
     }
@@ -195,20 +243,36 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         icon: iconImage,
         haloColor: Color(haloColorValue),
       );
-      _resourceOverlayBytesByType[resourceType] = overlayBytes;
+      _resourceOverlayDescriptorByType[resourceType] =
+          BitmapDescriptor.bytes(overlayBytes, bitmapScaling: MapBitmapScaling.none);
     }
     if (mounted) setState(() {});
   }
 
-  /// مركز حقل مورد (مشتق من حدود خلية H3، وليس مخزَّناً — راجع resourceFields
-  /// بالمستند: لا حقل موقع مخزَّن إطلاقاً). يُخزَّن مؤقتاً محلياً لتفادي إعادة
-  /// حساب المضلع بكل استدعاء build().
+  /// مركز حقل مورد — مشتق من مركز خلية H3 الهندسي + إزاحة تجميلية حتمية
+  /// (راجع `jitterOffsetMeters`) تكسر النمط الشبكي الواضح. لا حقل موقع
+  /// مخزَّن إطلاقاً بأي مكان. يُخزَّن مؤقتاً محلياً لتفادي إعادة الحساب بكل
+  /// استدعاء build().
   LatLng _fieldCenter(String h3IndexHex) {
     return _fieldCenterCache.putIfAbsent(h3IndexHex, () {
       final boundary = _h3Service.getHexagonBoundary(BigInt.parse(h3IndexHex, radix: 16));
       final centroid = centroidOf(boundary); // latlong2.LatLng (H3Service's type)
-      return LatLng(centroid.latitude, centroid.longitude); // google_maps_flutter.LatLng
+      final jitter = jitterOffsetMeters(h3IndexHex, _kResourceFieldJitterMeters);
+      return _offsetLatLng(
+        LatLng(centroid.latitude, centroid.longitude),
+        jitter.northMeters,
+        jitter.eastMeters,
+      );
     });
+  }
+
+  LatLng _offsetLatLng(LatLng center, double northMeters, double eastMeters) {
+    const metersPerDegreeLat = 111320.0;
+    final metersPerDegreeLng = metersPerDegreeLat * math.cos(center.latitude * math.pi / 180);
+    return LatLng(
+      center.latitude + northMeters / metersPerDegreeLat,
+      center.longitude + eastMeters / metersPerDegreeLng,
+    );
   }
 
   /// يعيد حساب حقول الموارد الظاهرة حول [center] بشكل حتمي بالكامل محلياً.
@@ -486,7 +550,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   void dispose() {
     routeObserver.unsubscribe(this);
     _locationSub?.cancel();
+    _rewardSub?.cancel();
     _convoyAnimationTimer?.cancel();
+    _convoyPositionTimer?.cancel();
     _googleMapController?.dispose();
     super.dispose();
   }
@@ -621,14 +687,62 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     );
   }
 
+  /// اتجاه البوصلة (درجات، 0=شمال، بعقارب الساعة) من [from] إلى [to] —
+  /// يُستخدم كـ`Marker.rotation` لتدوير صورة العربة (ثنائية الأبعاد) نحو
+  /// وجهتها الفعلية بدل ثباتها على اتجاه واحد بغض النظر عن حركتها.
+  double _bearingDegrees(LatLng from, LatLng to) {
+    final lat1 = from.latitude * math.pi / 180;
+    final lat2 = to.latitude * math.pi / 180;
+    final dLon = (to.longitude - from.longitude) * math.pi / 180;
+    final y = math.sin(dLon) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    final brng = math.atan2(y, x) * 180 / math.pi;
+    return (brng + 360) % 360;
+  }
+
+  String _formatCountdown(Duration remaining) {
+    final total = remaining.isNegative ? 0 : remaining.inSeconds;
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  /// يعيد توليد شارات العدّاد التنازلي لكل عربة نشطة — مرة كل ثانية فقط
+  /// (كافٍ لدقة عرض "MM:SS"، ومنفصل عمداً عن مؤقت تحريك الموقع الأسرع
+  /// أدناه، فلا داعي لرسم Canvas وتحويله PNG أسرع من ثانية واحدة).
+  Future<void> _tickCountdownLabels() async {
+    if (!mounted) return;
+    final convoys = context.read<ResourceService>().myConvoys.where((c) => c.isEnRoute);
+    for (final convoy in convoys) {
+      final targetTime = convoy.progressFraction() <= 0.5 ? convoy.arriveAtFieldAt : convoy.returnAt;
+      final bytes = await MarkerGenerator.createCountdownLabel(
+        _formatCountdown(targetTime.difference(DateTime.now())),
+      );
+      if (!mounted) return;
+      _countdownLabelBytes[convoy.id] = bytes;
+    }
+    if (mounted) setState(() {});
+  }
+
   void _manageConvoyAnimationTimer(bool shouldBeActive) {
     if (shouldBeActive && _convoyAnimationTimer == null) {
-      _convoyAnimationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      // مؤقتان منفصلان عمداً:
+      // 1) موقع العربة (كل 100ms — 10 تحديثات/ثانية): موقعها يُحسب من
+      //    الوقت الفعلي المنقضي (convoy.progressFraction) لا بخطوات مسبقة،
+      //    فتحديثه بتردد كافٍ يجعله يبدو سيراً متصلاً حقيقياً بدل قفزات
+      //    منفصلة كل ثانية (وهذا بالضبط ما كان يبدو "متقطعاً" سابقاً).
+      // 2) شارة العدّاد النصية (كل ثانية): تغيير نص "MM:SS" لا يحتاج أسرع
+      //    من ثانية، وإعادة رسمه على Canvas أثقل قليلاً من مجرد setState.
+      _convoyPositionTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
         if (mounted) setState(() {});
       });
+      _convoyAnimationTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tickCountdownLabels());
     } else if (!shouldBeActive && _convoyAnimationTimer != null) {
+      _convoyPositionTimer?.cancel();
+      _convoyPositionTimer = null;
       _convoyAnimationTimer?.cancel();
       _convoyAnimationTimer = null;
+      _countdownLabelBytes.clear();
     }
   }
 
@@ -719,20 +833,20 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     // screen-fixed widget rendered separately below, over the map.
     final Set<GroundOverlay> allGroundOverlays = {};
 
-    if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null && _myBaseIconBytes != null) {
+    if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null && _myBaseIconDescriptor != null) {
       allGroundOverlays.add(GroundOverlay.fromBounds(
         groundOverlayId: const GroundOverlayId('my_base'),
-        image: BitmapDescriptor.bytes(_myBaseIconBytes!, bitmapScaling: MapBitmapScaling.none),
+        image: _myBaseIconDescriptor!,
         bounds: _boundsAroundMeters(baseService.myBase!, _kBaseFootprintMeters),
         zIndex: 150,
       ));
     }
 
-    if (_enemyBaseIconBytes != null) {
+    if (_enemyBaseIconDescriptor != null) {
       for (final other in baseService.otherBases) {
         allGroundOverlays.add(GroundOverlay.fromBounds(
           groundOverlayId: GroundOverlayId('base_${other.ownerId}'),
-          image: BitmapDescriptor.bytes(_enemyBaseIconBytes!, bitmapScaling: MapBitmapScaling.none),
+          image: _enemyBaseIconDescriptor!,
           bounds: _boundsAroundMeters(other.position, _kBaseFootprintMeters),
           zIndex: 140,
         ));
@@ -756,36 +870,93 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     }
 
     final Map<String, LatLng> fieldPositionById = {};
+    // ⚠️ GroundOverlay.onTap لا يعمل إطلاقاً بأي منصة (ويب/أندرويد/آيفون):
+    // حزمة google_maps_flutter (لا الويب فقط) لا تشترك بحدث GroundOverlayTap
+    // إطلاقاً بملف controller.dart رغم أن الويب يبثّه فعلياً — onTap المكتوب
+    // على GroundOverlay كود ميت لا يُستدعى أبداً بأي منصة، بخلاف Circle
+    // وMarker المشترَك بهما فعلياً بكل المنصات. لذا الكشف عن الضغط يتم عبر
+    // Circle شفاف تماماً فوق كل حقل، بنفس موضعه ونصف قطره بالضبط.
+    final Set<Circle> resourceFieldTapZones = {};
     for (final field in _visibleFields) {
-      final overlayBytes = _resourceOverlayBytesByType[field.resourceType];
-      if (overlayBytes == null) continue;
+      final overlayDescriptor = _resourceOverlayDescriptorByType[field.resourceType];
+      if (overlayDescriptor == null) continue;
       final center = _fieldCenter(field.id);
       fieldPositionById[field.id] = center;
       allGroundOverlays.add(GroundOverlay.fromBounds(
         groundOverlayId: GroundOverlayId('field_${field.id}'),
-        image: BitmapDescriptor.bytes(overlayBytes, bitmapScaling: MapBitmapScaling.none),
+        image: overlayDescriptor,
         bounds: _boundsAroundMeters(center, _kResourceFieldFootprintMeters),
         zIndex: 130,
+      ));
+      resourceFieldTapZones.add(Circle(
+        circleId: CircleId('field_tap_${field.id}'),
+        center: center,
+        radius: _kResourceFieldFootprintMeters / 2,
+        fillColor: Colors.transparent,
+        strokeWidth: 0,
+        consumeTapEvents: true,
         onTap: () => _showResourceFieldSheet(field),
       ));
     }
 
     // عربات الجمع النشطة: علامة شاحنة متحركة فعلياً (استيفاء خطي: قاعدة →
     // حقل → قاعدة)، وليست GroundOverlay لأنها عنصر متحرك لا "جزء ثابت من
-    // الخريطة". يشغّل مؤقت تحديث دوري طالما توجد عربة نشطة واحدة فأكثر.
+    // الخريطة". يشغّل مؤقت تحديث دوري كل ثانية طالما توجد عربة نشطة واحدة
+    // فأكثر — يحرّك الشاحنة ويحدّث عدّاد الوقت المتبقي معاً.
     final Set<Marker> convoyMarkers = {};
-    if (_truckIconBytes != null && baseService.myBase != null) {
+    final Set<Polyline> convoyRoutes = {};
+    if (_truckIconDescriptor != null && baseService.myBase != null) {
       for (final convoy in resourceService.myConvoys) {
         if (!convoy.isEnRoute) continue;
+        final base = baseService.myBase!;
         final fieldPos = fieldPositionById[convoy.fieldId] ?? _fieldCenter(convoy.fieldId);
-        final position = _interpolateConvoyPosition(baseService.myBase!, fieldPos, convoy.progressFraction());
+        final position = _interpolateConvoyPosition(base, fieldPos, convoy.progressFraction());
+
+        // خط رفيع أخضر خفيف من القاعدة للمورد — العربة تسير فوقه بالضبط
+        // (نفس الخط المستقيم المستخدم بالاستيفاء أعلاه). خط فقط — بلا سهم
+        // بطلب صريح من المستخدم (كان هناك سهم بمنتصف الخط، أُزيل).
+        convoyRoutes.add(Polyline(
+          polylineId: PolylineId('convoy_route_${convoy.id}'),
+          points: [base, fieldPos],
+          color: const Color(0xFF00E676).withValues(alpha: 0.55),
+          width: 2,
+          zIndex: 120,
+        ));
+
+        // صورة العربة ثنائية الأبعاد (لا تدور تلقائياً بحكم اتجاه الحركة)،
+        // فتُدار يدوياً نحو وجهتها الحالية: المورد بالذهاب، القاعدة بالعودة.
+        // truck.png صورة جانبية ومقدمة العربة فيها تتجه غرباً (يساراً) عند
+        // rotation=0 — وليس شمالاً كما تفترضه صيغة "الدوران = الاتجاه"
+        // القياسية. لذا نطرح اتجاه مواجهة الصورة الفعلي (غرب=270°) من
+        // البوصلة المطلوبة قبل تمريره لـMarker.rotation، وإلا كانت العربة
+        // تظهر منحرفة عن اتجاه سيرها الحقيقي (وهذا بالضبط ما كان يبدو
+        // "بالعكس" بالرحلة الراجعة والاتجاه لليمين).
+        final targetBearing = convoy.progressFraction() <= 0.5
+            ? _bearingDegrees(base, fieldPos)
+            : _bearingDegrees(fieldPos, base);
+        final heading = (targetBearing - _kTruckImageFacingBearing + 360) % 360;
         convoyMarkers.add(Marker(
           markerId: MarkerId('convoy_${convoy.id}'),
           position: position,
-          icon: BitmapDescriptor.bytes(_truckIconBytes!, width: 40, height: 40),
+          icon: _truckIconDescriptor!,
           anchor: const Offset(0.5, 0.5),
+          rotation: heading,
+          flat: true,
           zIndexInt: 160,
         ));
+
+        // عدّاد تنازلي فوق الشاحنة بالوقت المتبقي حتى محطتها التالية
+        // (الوصول للمورد بالذهاب، أو العودة للقاعدة بالرجوع).
+        final countdownBytes = _countdownLabelBytes[convoy.id];
+        if (countdownBytes != null) {
+          convoyMarkers.add(Marker(
+            markerId: MarkerId('convoy_countdown_${convoy.id}'),
+            position: position,
+            icon: BitmapDescriptor.bytes(countdownBytes),
+            anchor: const Offset(0.5, 2.2),
+            zIndexInt: 170,
+          ));
+        }
       }
     }
     _manageConvoyAnimationTimer(convoyMarkers.isNotEmpty);
@@ -820,6 +991,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               initialCameraPosition: _initialCamera!,
               markers: {..._markers, ...convoyMarkers},
               groundOverlays: allGroundOverlays,
+              circles: resourceFieldTapZones,
+              polylines: convoyRoutes,
               myLocationEnabled: true, // Native blue dot works best
               myLocationButtonEnabled: false,
               compassEnabled: false,
