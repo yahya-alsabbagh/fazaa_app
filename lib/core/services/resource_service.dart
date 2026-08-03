@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/resource_models.dart';
+import 'location_service.dart';
 
 /// Layer B — نظام الموارد العادية، المرحلة 1: عرض الحقول بالخريطة + الجمع
 /// عبر عربة فقط (بلا حصاد بالحضور بعد، راجع docs/resources_system.md).
@@ -77,6 +78,33 @@ class ResourceService extends ChangeNotifier {
   Future<String?> sendConvoy(String fieldId) async {
     try {
       await FirebaseFunctions.instance.httpsCallable('sendConvoy').call({'fieldId': fieldId});
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return _arabicMessageFor(e);
+    }
+  }
+
+  /// حصاد بالحضور الفعلي — يرسل موقع اللاعب الحالي مع الطلب، والسيرفر وحده
+  /// يقرر صحته (تطابق خلية H3، السقف اليومي، واقعية سرعة التنقل).
+  Future<String?> harvestResource(String fieldId) async {
+    final position = LocationService().lastPosition;
+    if (position == null) {
+      return 'تعذّر تحديد موقعك الحالي';
+    }
+    try {
+      final result = await FirebaseFunctions.instance.httpsCallable('harvestResource').call({
+        'fieldId': fieldId,
+        'lat': position.latitude,
+        'lng': position.longitude,
+      });
+      final data = (result.data as Map?)?.cast<String, dynamic>();
+      if (data != null) {
+        _rewards.add(ConvoyReward(
+          resourceType: data['resourceType'] as String? ?? 'iron',
+          quantity: (data['quantity'] as num?)?.toInt() ?? 0,
+          critTier: (data['critTier'] as num?)?.toInt() ?? 1,
+        ));
+      }
       return null;
     } on FirebaseFunctionsException catch (e) {
       return _arabicMessageFor(e);

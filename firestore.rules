@@ -45,6 +45,12 @@ service cloud.firestore {
         allow read: if isSignedIn() && request.auth.uid == uid;
         allow write: if false;
       }
+
+      // آخر موقع معروف موثَّق (لفحص واقعية سرعة التنقل بـharvestResource) —
+      // تفصيل داخلي للسيرفر فقط، لا حاجة لقراءة العميل له إطلاقاً.
+      match /private/{docId} {
+        allow read, write: if false;
+      }
     }
 
     // ── clans/{clanId} ───────────────────────────────────────────

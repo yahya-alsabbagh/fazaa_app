@@ -276,3 +276,108 @@ exports.collectConvoy = functions.https.onCall(async (data, context) => {
 
   return { quantity: finalQuantity, critTier, resourceType: convoy.resourceType };
 });
+
+// ── harvestResource (الحضور الفعلي) ─────────────────────────────
+exports.harvestResource = functions.https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
+  }
+  const uid = context.auth.uid;
+  const { fieldId, lat, lng } = data;
+
+  if (typeof fieldId !== "string" || !fieldId ||
+      !h3.isValidCell(fieldId) || h3.getResolution(fieldId) !== H3_RESOLUTION) {
+    throw new functions.https.HttpsError("invalid-argument", "معرّف حقل غير صالح");
+  }
+  if (typeof lat !== "number" || typeof lng !== "number" ||
+      !Number.isFinite(lat) || !Number.isFinite(lng) ||
+      lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new functions.https.HttpsError("invalid-argument", "إحداثيات غير صالحة");
+  }
+
+  // الوقوف داخل الحقل = تساوي فهرس خلية موقع اللاعب مع فهرس خلية الحقل نفسه —
+  // كافٍ تماماً بما أن خلايا H3 تقسّم الأرض بلا تداخل، فلا حاجة لفحص "نقطة
+  // داخل مضلع" منفصل.
+  if (h3.latLngToCell(lat, lng, H3_RESOLUTION) !== fieldId) {
+    throw new functions.https.HttpsError("failed-precondition", "يجب الوقوف داخل حدود الحقل");
+  }
+
+  const db = admin.firestore();
+  const userRef = db.collection("users").doc(uid);
+  const todayKey = getBaghdadDayKey();
+  const counterRef = userRef.collection("dailyCounters").doc(todayKey);
+  const harvestStateRef = userRef.collection("private").doc("harvestState");
+
+  const [config, userSnap, baseSnap, counterSnap, harvestStateSnap] = await Promise.all([
+    getGameCoreConfig(),
+    userRef.get(),
+    db.collection("playerBases").doc(uid).get(),
+    counterRef.get(),
+    harvestStateRef.get(),
+  ]);
+
+  const densityPercent = Math.max(0, Math.min(100, config.resourceDensityPercent ?? 100));
+  if (!hasResourceField(fieldId, densityPercent)) {
+    throw new functions.https.HttpsError("not-found", "الحقل غير موجود");
+  }
+  const resourceType = resourceTypeFor(fieldId, config.resourceSpawnRatio);
+
+  const harvestedFieldIds = counterSnap.exists ? (counterSnap.data().harvestedFieldIds || {}) : {};
+  if (harvestedFieldIds[fieldId]) {
+    throw new functions.https.HttpsError("resource-exhausted", "تم حصاد هذا الحقل مسبقاً اليوم");
+  }
+  const dailyCap = config.dailyCapPresencePerResource ?? 3;
+  const harvestedCountForType = Object.keys(harvestedFieldIds)
+    .filter((id) => resourceTypeFor(id, config.resourceSpawnRatio) === resourceType)
+    .length;
+  if (harvestedCountForType >= dailyCap) {
+    throw new functions.https.HttpsError("resource-exhausted", "بلغت السقف اليومي لحصاد هذا المورد حضورياً");
+  }
+
+  // فحص واقعية سرعة التنقل — لا موقع سابق موثَّق = أول حصاد للاعب، يُتخطّى الفحص.
+  const lastKnownLocation = harvestStateSnap.exists ? harvestStateSnap.data().lastKnownLocation : null;
+  const now = Date.now();
+  if (lastKnownLocation) {
+    const elapsedHours = (now - lastKnownLocation.at) / 3600000;
+    if (elapsedHours > 0) {
+      const distKm = haversineKm(lastKnownLocation.lat, lastKnownLocation.lng, lat, lng);
+      const impliedSpeedKmh = distKm / elapsedHours;
+      const maxSpeed = config.maxRealisticTravelSpeedKmh ?? 130;
+      if (impliedSpeedKmh > maxSpeed) {
+        throw new functions.https.HttpsError("failed-precondition", "تنقل غير واقعي، حاول لاحقاً");
+      }
+    }
+  }
+
+  const playerLevel = userSnap.exists ? (userSnap.data().level || 1) : 1;
+  let isWithinHomeland = false;
+  if (baseSnap.exists) {
+    const base = baseSnap.data();
+    const [fieldLat, fieldLng] = h3.cellToLatLng(fieldId);
+    const distMeters = haversineKm(base.lat, base.lng, fieldLat, fieldLng) * 1000;
+    isWithinHomeland = distMeters <= config.homelandBonusRadiusMeters;
+  }
+
+  // القيمة الكاملة (بلا ضرب convoyValueRatio) — الفرق الجوهري عن collectConvoy.
+  const { quantity: rawQuantity, critTier } = computeHarvestQuantity(
+    config, resourceType, playerLevel, isWithinHomeland
+  );
+  const finalQuantity = Math.round(rawQuantity);
+
+  const batch = db.batch();
+  if (resourceType === "gold") {
+    batch.set(userRef, { gold: admin.firestore.FieldValue.increment(finalQuantity) }, { merge: true });
+  } else {
+    batch.set(userRef, {
+      resources: { [resourceType]: admin.firestore.FieldValue.increment(finalQuantity) },
+    }, { merge: true });
+  }
+  batch.set(counterRef, {
+    harvest: { [resourceType]: admin.firestore.FieldValue.increment(1) },
+    harvestedFieldIds: { [fieldId]: true },
+  }, { merge: true });
+  batch.set(harvestStateRef, { lastKnownLocation: { lat, lng, at: now } }, { merge: true });
+  await batch.commit();
+
+  return { quantity: finalQuantity, critTier, resourceType };
+});

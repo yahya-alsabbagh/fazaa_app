@@ -115,6 +115,9 @@ class GameConfigModel {
   /// أوزان اختيار نوع المورد — يستخدمها المولّد الحتمي على الطرفين.
   final Map<String, double> resourceSpawnRatio;
 
+  /// مدة الضغط المستمر لإتمام الحصاد بالحضور الفعلي (ثوانٍ).
+  final int harvestChannelDurationSeconds;
+
   const GameConfigModel({
     required this.resourceIconPath,
     required this.resourceHaloColor,
@@ -122,6 +125,7 @@ class GameConfigModel {
     required this.convoyConcurrentLimit,
     required this.resourceDensityPercent,
     required this.resourceSpawnRatio,
+    required this.harvestChannelDurationSeconds,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -136,6 +140,8 @@ class GameConfigModel {
       resourceDensityPercent:
           ((data['resourceDensityPercent'] as num?)?.toDouble() ?? 100).clamp(0.0, 100.0),
       resourceSpawnRatio: spawnRatioRaw.map((k, v) => MapEntry(k, (v as num).toDouble())),
+      harvestChannelDurationSeconds:
+          (data['harvestChannelDurationSeconds'] as num?)?.toInt() ?? 7,
     );
   }
 }

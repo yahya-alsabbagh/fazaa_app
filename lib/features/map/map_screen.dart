@@ -762,6 +762,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       builder: (sheetContext) => _ResourceFieldSheet(
         resourceArabicName: _resourceArabicNames[field.resourceType] ?? field.resourceType,
         iconAssetPath: iconAssetPath,
+        field: field,
         onSendConvoy: () async {
           final resourceService = context.read<ResourceService>();
           final config = resourceService.config;
@@ -775,6 +776,16 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           if (!mounted) return;
           if (error == null) {
             _showSnack('انطلقت العربة! ستصلك المكافأة تلقائياً عند عودتها');
+          } else {
+            _showSnack(error, isError: true);
+          }
+        },
+        onHarvest: () async {
+          Navigator.pop(sheetContext);
+          final error = await context.read<ResourceService>().harvestResource(field.id);
+          if (!mounted) return;
+          if (error == null) {
+            _showSnack('تم الحصاد بنجاح! القيمة الكاملة');
           } else {
             _showSnack(error, isError: true);
           }
@@ -1380,16 +1391,31 @@ class _BasePlacementPanel extends StatelessWidget {
 class _ResourceFieldSheet extends StatelessWidget {
   final String resourceArabicName;
   final String? iconAssetPath;
+  final ResourceFieldModel field;
   final VoidCallback onSendConvoy;
+  final VoidCallback onHarvest;
 
   const _ResourceFieldSheet({
     required this.resourceArabicName,
     required this.iconAssetPath,
+    required this.field,
     required this.onSendConvoy,
+    required this.onHarvest,
   });
 
   @override
   Widget build(BuildContext context) {
+    final position = context.watch<LocationService>().lastPosition;
+    final durationSeconds =
+        context.read<ResourceService>().config?.harvestChannelDurationSeconds ?? 7;
+    var isInsideField = false;
+    if (position != null) {
+      final playerCell = H3ServiceBase().getH3Index(
+        latlong2.LatLng(position.latitude, position.longitude),
+      );
+      isInsideField = playerCell.toRadixString(16) == field.id;
+    }
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
@@ -1416,11 +1442,19 @@ class _ResourceFieldSheet extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'الحصاد بالحضور الفعلي — قريباً',
+              isInsideField
+                  ? 'اضغط مطوّلاً $durationSeconds ثوانٍ لحصاد القيمة الكاملة'
+                  : 'قف داخل حدود الحقل لتفعيل الحصاد بالحضور الفعلي (قيمة كاملة)',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            _HoldToHarvestButton(
+              enabled: isInsideField,
+              durationSeconds: durationSeconds,
+              onComplete: onHarvest,
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -1431,6 +1465,116 @@ class _ResourceFieldSheet extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// زر الضغط المستمر لحصاد المورد بالحضور الفعلي (أول نمط "ضغط مطوّل بمؤقت"
+/// بهذا المشروع). يُلغى فوراً بلا استئناف جزئي عند رفع الإصبع، أو عند تحوّل
+/// [enabled] إلى false أثناء الضغط (خروج اللاعب من حدود الحقل حياً).
+class _HoldToHarvestButton extends StatefulWidget {
+  final bool enabled;
+  final int durationSeconds;
+  final VoidCallback onComplete;
+
+  const _HoldToHarvestButton({
+    required this.enabled,
+    required this.durationSeconds,
+    required this.onComplete,
+  });
+
+  @override
+  State<_HoldToHarvestButton> createState() => _HoldToHarvestButtonState();
+}
+
+class _HoldToHarvestButtonState extends State<_HoldToHarvestButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(seconds: widget.durationSeconds),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onComplete();
+        }
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _HoldToHarvestButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    if (!widget.enabled) return;
+    _controller.forward(from: 0);
+  }
+
+  void _cancel() {
+    if (_controller.status != AnimationStatus.completed) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.enabled ? AppTheme.neonCyan : Colors.grey;
+    return GestureDetector(
+      onLongPressDown: (_) => _start(),
+      onLongPressUp: _cancel,
+      onLongPressCancel: _cancel,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return Container(
+            height: 52,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color, width: 1.5),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: FractionallySizedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: _controller.value,
+                    child: Container(color: color.withValues(alpha: 0.35)),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.front_hand, color: color),
+                    const SizedBox(width: 8),
+                    Text(
+                      'اضغط مطوّلاً للحصاد',
+                      style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
