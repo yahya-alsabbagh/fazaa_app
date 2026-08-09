@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -25,6 +26,17 @@ class OtherPlayerBase {
   });
 }
 
+/// ترقية جارية لمركز القيادة — تقييم كسول (الجاهزية تُحسب من [completeAt]،
+/// بلا أي حالة "منتهية" مخزَّنة، مطابقاً لآلية convoys/returnAt).
+class HqUpgradeState {
+  final int targetLevel;
+  final DateTime completeAt;
+
+  const HqUpgradeState({required this.targetLevel, required this.completeAt});
+
+  bool get isReady => DateTime.now().isAfter(completeAt);
+}
+
 /// Manages the player's single main base (Layer A — القاعدة الرئيسية).
 ///
 /// One base per player, registered once as a free `{lat, lng}` coordinate
@@ -34,22 +46,32 @@ class PlayerBaseService extends ChangeNotifier {
   bool _isLoaded = false;
   bool _hasBase = false;
   LatLng? _myBase;
+  int _hqLevel = 1;
+  HqUpgradeState? _hqUpgrade;
   final Map<String, OtherPlayerBase> _otherBases = {};
 
   String? _currentUid;
   StreamSubscription<QuerySnapshot>? _basesSub;
+  Timer? _hqUpgradeCompletionTimer;
+  bool _completeHqUpgradeInFlight = false;
 
   bool get isLoaded => _isLoaded;
   bool get hasBase => _hasBase;
   LatLng? get myBase => _myBase;
+  int get hqLevel => _hqLevel;
+  HqUpgradeState? get hqUpgrade => _hqUpgrade;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
 
   void init() {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       _basesSub?.cancel();
+      _hqUpgradeCompletionTimer?.cancel();
+      _hqUpgradeCompletionTimer = null;
       _otherBases.clear();
       _hasBase = false;
       _myBase = null;
+      _hqLevel = 1;
+      _hqUpgrade = null;
       _isLoaded = false;
 
       if (user == null) {
@@ -71,6 +93,8 @@ class PlayerBaseService extends ChangeNotifier {
       _otherBases.clear();
       bool foundMine = false;
       LatLng? mine;
+      var hqLevel = 1;
+      HqUpgradeState? hqUpgrade;
 
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -81,6 +105,18 @@ class PlayerBaseService extends ChangeNotifier {
         if (doc.id == _currentUid) {
           foundMine = true;
           mine = LatLng(lat, lng);
+          hqLevel = (data['hqLevel'] as num?)?.toInt() ?? 1;
+          final upgradeRaw = (data['hqUpgrade'] as Map?)?.cast<String, dynamic>();
+          if (upgradeRaw != null) {
+            final completeAtMs = (upgradeRaw['completeAt'] as num?)?.toInt();
+            final targetLevel = (upgradeRaw['targetLevel'] as num?)?.toInt();
+            if (completeAtMs != null && targetLevel != null) {
+              hqUpgrade = HqUpgradeState(
+                targetLevel: targetLevel,
+                completeAt: DateTime.fromMillisecondsSinceEpoch(completeAtMs),
+              );
+            }
+          }
         } else {
           _otherBases[doc.id] = OtherPlayerBase(
             ownerId: doc.id,
@@ -92,6 +128,9 @@ class PlayerBaseService extends ChangeNotifier {
 
       _hasBase = foundMine;
       _myBase = mine;
+      _hqLevel = hqLevel;
+      _hqUpgrade = hqUpgrade;
+      _manageHqUpgradeCompletionTimer();
       _isLoaded = true;
       notifyListeners();
     }, onError: (e) {
@@ -99,6 +138,43 @@ class PlayerBaseService extends ChangeNotifier {
       _isLoaded = true;
       notifyListeners();
     });
+  }
+
+  /// يبدأ ترقية مركز القيادة للمستوى التالي. يرجع null بالنجاح، أو رسالة
+  /// خطأ بالعربي (رصيد غير كافٍ، ترقية جارية بالفعل، أقصى مستوى...).
+  Future<String?> startHqUpgrade() async {
+    try {
+      await FirebaseFunctions.instance.httpsCallable('startHqUpgrade').call();
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return e.message ?? 'تعذّر بدء الترقية';
+    }
+  }
+
+  /// يفحص كل نصف ثانية إن اكتملت مدة الترقية الجارية، وينادي completeHqUpgrade
+  /// تلقائياً — نفس فكرة الاستلام التلقائي للعربات بـResourceService.
+  void _manageHqUpgradeCompletionTimer() {
+    final shouldBeActive = _hqUpgrade != null;
+    if (shouldBeActive && _hqUpgradeCompletionTimer == null) {
+      _hqUpgradeCompletionTimer =
+          Timer.periodic(const Duration(milliseconds: 500), (_) => _autoCompleteHqUpgrade());
+    } else if (!shouldBeActive && _hqUpgradeCompletionTimer != null) {
+      _hqUpgradeCompletionTimer!.cancel();
+      _hqUpgradeCompletionTimer = null;
+    }
+  }
+
+  Future<void> _autoCompleteHqUpgrade() async {
+    final upgrade = _hqUpgrade;
+    if (upgrade == null || !upgrade.isReady || _completeHqUpgradeInFlight) return;
+    _completeHqUpgradeInFlight = true;
+    try {
+      await FirebaseFunctions.instance.httpsCallable('completeHqUpgrade').call();
+    } catch (e) {
+      debugPrint('[PlayerBaseService] completeHqUpgrade error: $e');
+    } finally {
+      _completeHqUpgradeInFlight = false;
+    }
   }
 
   /// Validates a candidate base position against both placement rules.
@@ -170,6 +246,7 @@ class PlayerBaseService extends ChangeNotifier {
   @override
   void dispose() {
     _basesSub?.cancel();
+    _hqUpgradeCompletionTimer?.cancel();
     super.dispose();
   }
 }

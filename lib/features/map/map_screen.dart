@@ -127,6 +127,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   final Map<String, LatLng> _fieldCenterCache = {};
   Uint8List? _truckIconBytes;
   final Map<String, Uint8List> _countdownLabelBytes = {};
+  int? _hqLevelBadgeForLevel;
+  Uint8List? _hqLevelBadgeBytes;
   bool _resourceIconsRequested = false;
   Timer? _convoyAnimationTimer;
   Timer? _convoyPositionTimer;
@@ -247,6 +249,17 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           BitmapDescriptor.bytes(overlayBytes, bitmapScaling: MapBitmapScaling.none);
     }
     if (mounted) setState(() {});
+  }
+
+  /// شارة رقم مستوى مركز القيادة فوق أيقونة القاعدة — تُبنى مرة واحدة فقط
+  /// عند تغيّر الرقم فعلياً (لا كل إطار)، بنفس مبدأ تخبئة BitmapDescriptor
+  /// أعلاه: `createCountdownLabel` نص عام أصلاً (لا خاص بالعدّاد التنازلي).
+  Future<void> _maybeUpdateHqLevelBadge(int level) async {
+    if (_hqLevelBadgeForLevel == level) return;
+    _hqLevelBadgeForLevel = level;
+    final bytes = await MarkerGenerator.createCountdownLabel('Lv.$level');
+    if (!mounted) return;
+    setState(() => _hqLevelBadgeBytes = bytes);
   }
 
   /// مركز حقل مورد — مشتق من مركز خلية H3 الهندسي + إزاحة تجميلية حتمية
@@ -794,6 +807,26 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     );
   }
 
+  void _showBaseUpgradeSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => _BaseUpgradeSheet(
+        onUpgrade: () async {
+          Navigator.pop(sheetContext);
+          final error = await context.read<PlayerBaseService>().startHqUpgrade();
+          if (!mounted) return;
+          if (error == null) {
+            _showSnack('بدأت ترقية مركز القيادة!');
+          } else {
+            _showSnack(error, isError: true);
+          }
+        },
+      ),
+    );
+  }
+
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -844,6 +877,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     // screen-fixed widget rendered separately below, over the map.
     final Set<GroundOverlay> allGroundOverlays = {};
 
+    final Set<Marker> baseLevelBadgeMarkers = {};
     if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null && _myBaseIconDescriptor != null) {
       allGroundOverlays.add(GroundOverlay.fromBounds(
         groundOverlayId: const GroundOverlayId('my_base'),
@@ -851,6 +885,20 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         bounds: _boundsAroundMeters(baseService.myBase!, _kBaseFootprintMeters),
         zIndex: 150,
       ));
+
+      // شارة رقم مستوى مركز القيادة فوق أيقونة القاعدة (نفس حيلة موضع شارة
+      // عدّاد العربة: Marker بنفس الإحداثية، انزياح رأسي عبر anchor فقط).
+      _maybeUpdateHqLevelBadge(baseService.hqLevel);
+      final levelBadgeBytes = _hqLevelBadgeBytes;
+      if (levelBadgeBytes != null) {
+        baseLevelBadgeMarkers.add(Marker(
+          markerId: const MarkerId('my_base_hq_level'),
+          position: baseService.myBase!,
+          icon: BitmapDescriptor.bytes(levelBadgeBytes),
+          anchor: const Offset(0.5, 2.2),
+          zIndexInt: 155,
+        ));
+      }
     }
 
     if (_enemyBaseIconDescriptor != null) {
@@ -907,6 +955,18 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         strokeWidth: 0,
         consumeTapEvents: true,
         onTap: () => _showResourceFieldSheet(field),
+      ));
+    }
+
+    if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null) {
+      resourceFieldTapZones.add(Circle(
+        circleId: const CircleId('my_base_tap'),
+        center: baseService.myBase!,
+        radius: _kBaseFootprintMeters / 2,
+        fillColor: Colors.transparent,
+        strokeWidth: 0,
+        consumeTapEvents: true,
+        onTap: _showBaseUpgradeSheet,
       ));
     }
 
@@ -1000,7 +1060,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 if (cam != null) _recomputeVisibleFields(cam.target, cam.zoom);
               },
               initialCameraPosition: _initialCamera!,
-              markers: {..._markers, ...convoyMarkers},
+              markers: {..._markers, ...convoyMarkers, ...baseLevelBadgeMarkers},
               groundOverlays: allGroundOverlays,
               circles: resourceFieldTapZones,
               polylines: convoyRoutes,
@@ -1575,6 +1635,90 @@ class _HoldToHarvestButtonState extends State<_HoldToHarvestButton>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// ورقة ترقية مركز القيادة — تعرض المستوى الحالي، تكلفة/حالة الترقية
+/// التالية، ورصيد اللاعب الحالي (عبر ClanService الموجود أصلاً، بلا أي
+/// مستمع جديد). كل القيم تُراقَب حياً (context.watch) فتتحدّث الورقة فوراً
+/// لو اكتملت ترقية جارية أثناء بقائها مفتوحة.
+class _BaseUpgradeSheet extends StatelessWidget {
+  final VoidCallback onUpgrade;
+
+  const _BaseUpgradeSheet({required this.onUpgrade});
+
+  @override
+  Widget build(BuildContext context) {
+    final baseService = context.watch<PlayerBaseService>();
+    final config = context.watch<ResourceService>().config;
+    final clanService = context.watch<ClanService>();
+
+    final currentLevel = baseService.hqLevel;
+    final upgrade = baseService.hqUpgrade;
+    final cost = config?.hqUpgradeCost[currentLevel + 1];
+    final currentIron = clanService.resources['iron'] ?? 0;
+    final currentGold = clanService.userGold;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.location_city, color: AppTheme.neonCyan, size: 56),
+            const SizedBox(height: 12),
+            Text(
+              'مركز القيادة — مستوى $currentLevel',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppTheme.neonCyan,
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            if (upgrade != null)
+              Text(
+                'ترقية جارية إلى مستوى ${upgrade.targetLevel}...',
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              )
+            else if (cost == null)
+              Text(
+                'أقصى مستوى متاح حالياً',
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              )
+            else ...[
+              Text(
+                'تكلفة الترقية لمستوى ${currentLevel + 1}: ${cost.iron} حديد + ${cost.gold} ذهب',
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'رصيدك الحالي: $currentIron حديد + $currentGold ذهب',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: onUpgrade,
+                  icon: const Icon(Icons.upgrade),
+                  label: const Text('طوّر'),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -149,3 +149,6 @@ exports.cleanupOrphanedTerritories = functions.firestore
 
 // Layer B — نظام الموارد العادية (المرحلة 1: عرض + عربة). راجع resources.js
 Object.assign(exports, require("./resources"));
+
+// Layer A — ترقية مركز القيادة بالموارد. راجع base.js
+Object.assign(exports, require("./base"));

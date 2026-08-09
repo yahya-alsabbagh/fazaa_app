@@ -118,6 +118,12 @@ class GameConfigModel {
   /// مدة الضغط المستمر لإتمام الحصاد بالحضور الفعلي (ثوانٍ).
   final int harvestChannelDurationSeconds;
 
+  /// تكلفة ترقية مركز القيادة لكل مستوى (المفتاح = المستوى الهدف).
+  final Map<int, ({int iron, int gold})> hqUpgradeCost;
+
+  /// مدة الترقية بالدقائق لكل مستوى (المفتاح = المستوى الهدف).
+  final Map<int, double> hqUpgradeTimeMinutes;
+
   const GameConfigModel({
     required this.resourceIconPath,
     required this.resourceHaloColor,
@@ -126,12 +132,37 @@ class GameConfigModel {
     required this.resourceDensityPercent,
     required this.resourceSpawnRatio,
     required this.harvestChannelDurationSeconds,
+    required this.hqUpgradeCost,
+    required this.hqUpgradeTimeMinutes,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
     final iconPathRaw = (data['resourceIconPath'] as Map?)?.cast<String, dynamic>() ?? {};
     final haloColorRaw = (data['resourceHaloColor'] as Map?)?.cast<String, dynamic>() ?? {};
     final spawnRatioRaw = (data['resourceSpawnRatio'] as Map?)?.cast<String, dynamic>() ?? {};
+    final hqCostRaw = (data['hqUpgradeCost'] as Map?)?.cast<String, dynamic>() ?? {};
+    final hqTimeRaw = (data['hqUpgradeTimeMinutes'] as Map?)?.cast<String, dynamic>() ?? {};
+
+    int? levelFromKey(String key) => int.tryParse(key.replaceFirst('level', ''));
+
+    final hqUpgradeCost = <int, ({int iron, int gold})>{};
+    for (final entry in hqCostRaw.entries) {
+      final level = levelFromKey(entry.key);
+      final cost = (entry.value as Map?)?.cast<String, dynamic>();
+      if (level == null || cost == null) continue;
+      hqUpgradeCost[level] = (
+        iron: (cost['iron'] as num?)?.toInt() ?? 0,
+        gold: (cost['gold'] as num?)?.toInt() ?? 0,
+      );
+    }
+
+    final hqUpgradeTimeMinutes = <int, double>{};
+    for (final entry in hqTimeRaw.entries) {
+      final level = levelFromKey(entry.key);
+      if (level == null) continue;
+      hqUpgradeTimeMinutes[level] = (entry.value as num?)?.toDouble() ?? 20;
+    }
+
     return GameConfigModel(
       resourceIconPath: iconPathRaw.map((k, v) => MapEntry(k, v as String)),
       resourceHaloColor: haloColorRaw.map((k, v) => MapEntry(k, (v as num).toInt())),
@@ -142,6 +173,8 @@ class GameConfigModel {
       resourceSpawnRatio: spawnRatioRaw.map((k, v) => MapEntry(k, (v as num).toDouble())),
       harvestChannelDurationSeconds:
           (data['harvestChannelDurationSeconds'] as num?)?.toInt() ?? 7,
+      hqUpgradeCost: hqUpgradeCost,
+      hqUpgradeTimeMinutes: hqUpgradeTimeMinutes,
     );
   }
 }
