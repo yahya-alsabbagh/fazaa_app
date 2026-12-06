@@ -138,6 +138,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── التحقق من الهاتف (functions/auth.js) ─────────────────────
+    // hash الكود وعدادات حدود الإرسال ومهلة التعداد — للسيرفر فقط
+    // (Admin SDK يتجاوز هذه القواعد). العميل لا يقرأ ولا يكتب أبداً.
+    match /otp_requests/{phone} {
+      allow read, write: if false;
+    }
+    match /otp_counters/{counterId} {
+      allow read, write: if false;
+    }
+    match /enum_throttle/{key} {
+      allow read, write: if false;
+    }
+
     // ── system/counters ──────────────────────────────────────────
     // Sequential player-id counter used by _createInitialUser's
     // transaction. Only allows incrementing by exactly 1.
