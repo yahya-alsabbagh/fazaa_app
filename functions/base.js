@@ -4,6 +4,7 @@
 
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
+const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
 
 // نسخة محلية صغيرة عمداً (لا استيراد من resources.js): أي رمز يُضاف لصادرات
 // ذلك الملف يُدمَج تلقائياً بصادرات functions/index.js عبر
@@ -45,6 +46,15 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
     const cost = config.hqUpgradeCost?.[`level${targetLevel}`];
     if (!cost) {
       throw new functions.https.HttpsError("failed-precondition", "أقصى مستوى متاح حالياً");
+    }
+    if (isGuest(context)) {
+      const maxLevel = guestLimit(config, "guestMaxHqLevel");
+      if (targetLevel > maxLevel) {
+        throw new functions.https.HttpsError(
+          "permission-denied",
+          `حساب الضيف يصل حتى المستوى ${maxLevel} فقط. ${REGISTER_HINT}`
+        );
+      }
     }
 
     const userData = userSnap.exists ? userSnap.data() : {};

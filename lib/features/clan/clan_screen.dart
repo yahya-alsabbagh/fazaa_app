@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/clan_service.dart';
+import '../../core/services/account_service.dart';
+import '../../shared_widgets/guest_banner.dart';
 
 class ClanScreen extends StatefulWidget {
   const ClanScreen({super.key});
@@ -58,8 +60,70 @@ class _ClanScreenState extends State<ClanScreen>
     if (clanService.hasClan) {
       return _buildActiveClanView(context, clanService);
     }
-    
+
+    // الضيف لا يؤسس عشيرة ولا ينضم لها (السيرفر يرفض أيضاً) — docs/guest_mode.md
+    if (context.watch<AccountService>().isGuest) {
+      return _buildGuestLockedView(context);
+    }
+
     return _buildPortalView(context, clanService);
+  }
+
+  Widget _buildGuestLockedView(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.scaffoldBg,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.neonCyan),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'بوابة العشائر',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+        ),
+      ),
+      body: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline, color: Colors.orangeAccent, size: 56),
+                const SizedBox(height: 16),
+                const Text(
+                  'العشائر للحسابات المسجّلة',
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'سجّل برقم هاتفك حتى تأسس عشيرة أو تنضم لوحدة. تقدمك الحالي يبقى محفوظ.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 15),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () => showGuestRegistration(context),
+                  icon: const Icon(Icons.phone_android),
+                  label: const Text('التسجيل برقم الهاتف'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.neonCyan,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ── 1. ACTIVE CLAN VIEW ───────────────────────────────────────

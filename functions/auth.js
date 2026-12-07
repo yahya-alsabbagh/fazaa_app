@@ -210,9 +210,19 @@ exports.requestPhoneOtp = functions
     };
   });
 
+// uid الضيف المجهول الذي يستدعي التحقق، إذا كان حساباً مجهولاً صافياً (بلا
+// بريد ولا أي مزوّد دخول) — يُرقّى هو نفسه لحساب الهاتف فيبقى نفس الـuid وكل
+// بياناته (القاعدة، الموارد، العربات...) بلا أي نقل.
+async function upgradableGuestUid(context) {
+  if (!context.auth || context.auth.token.firebase?.sign_in_provider !== "anonymous") return null;
+  const guest = await admin.auth().getUser(context.auth.uid);
+  if (guest.email || guest.providerData.length > 0) return null;
+  return guest.uid;
+}
+
 exports.verifyPhoneOtp = functions
   .runWith({ secrets: [OTP_HASH_PEPPER_SECRET] })
-  .https.onCall(async (data) => {
+  .https.onCall(async (data, context) => {
     const phone = normalizeIraqiMobile(data && data.phone);
     const code = typeof (data && data.code) === "string" ? data.code.trim() : "";
     const password = data && data.password;
@@ -278,7 +288,8 @@ exports.verifyPhoneOtp = functions
 
     // الرقم موثَّق الآن. حساب موجود = تعيين رمز سري جديد ("نسيت الرمز
     // السري"، أو استرداد صاحب الرقم الحقيقي لحساب أُنشئ بلا توثيق)، مع
-    // إخراج كل الجلسات القديمة. حساب غير موجود = إنشاء من السيرفر.
+    // إخراج كل الجلسات القديمة. حساب غير موجود = ترقية حساب الضيف المستدعي
+    // نفسه (يحتفظ بتقدمه)، أو إنشاء حساب جديد إذا لم يكن ضيفاً.
     const email = internalEmailFor(phone);
     let user = null;
     try {
@@ -288,8 +299,13 @@ exports.verifyPhoneOtp = functions
     }
 
     const isNewAccount = user === null;
+    let keptGuestProgress = false;
     if (isNewAccount) {
-      user = await admin.auth().createUser({ email, password });
+      const guestUid = await upgradableGuestUid(context);
+      keptGuestProgress = guestUid !== null;
+      user = keptGuestProgress
+        ? await admin.auth().updateUser(guestUid, { email, password })
+        : await admin.auth().createUser({ email, password });
     } else {
       await admin.auth().updateUser(user.uid, { password });
       await admin.auth().revokeRefreshTokens(user.uid);
@@ -300,7 +316,7 @@ exports.verifyPhoneOtp = functions
     });
 
     const token = await admin.auth().createCustomToken(user.uid);
-    return { token, isNewAccount };
+    return { token, isNewAccount, keptGuestProgress };
   });
 
 // مهلة عامة: true إذا مر أكثر من minIntervalMs على آخر استدعاء لنفس المفتاح،

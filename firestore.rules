@@ -6,6 +6,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // حساب موثَّق برقم هاتف (claim يضعها السيرفر وحده بـverifyPhoneOtp).
+    // الضيف = أي حساب بدونها — راجع docs/guest_mode.md.
+    function isPhoneVerified() {
+      return isSignedIn() && request.auth.token.phoneVerified == true;
+    }
+
     // ── users/{uid} ──────────────────────────────────────────────
     // Anyone signed in can read (needed for clan rosters, online status,
     // leaderboards). Only the owner can write their own profile —
@@ -58,7 +64,8 @@ service cloud.firestore {
       allow read: if isSignedIn();
 
       // createClan(): new clan doc, caller is leader and sole member.
-      allow create: if isSignedIn()
+      // الضيف لا يؤسس عشيرة ولا ينضم لها (المغادرة تبقى متاحة للجميع).
+      allow create: if isPhoneVerified()
         && request.resource.data.leaderId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid];
 
@@ -73,7 +80,8 @@ service cloud.firestore {
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
           && (
             // joinClan(): exactly one uid (the caller, not already a member) added
-            (request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+            (isPhoneVerified()
+              && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
               && request.resource.data.memberIds.hasAll(resource.data.memberIds)
               && !(request.auth.uid in resource.data.memberIds)
               && request.auth.uid in request.resource.data.memberIds)

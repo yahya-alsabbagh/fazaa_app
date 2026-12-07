@@ -6,6 +6,7 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const h3 = require("h3-js");
+const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
 
 // ── التوليد الحتمي لحقول الموارد ────────────────────────────────
 // نظير حرفي لـ lib/core/utils/resource_field_generator.dart — أي تعديل هنا
@@ -141,13 +142,16 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
   // إطلاقاً — تبقى الآلية نفسها متاحة لإعادة تفعيلها لاحقاً برقم موجب من
   // أي لوحة تحكم بلا أي تعديل كود، بلا داعٍ لحذف هذا الفحص أو العدّاد.
   const dailyCap = config.dailyCapConvoyPerResource ?? -1;
+  // الضيف: سقف إضافي على مجموع عربات اليوم لكل الموارد معاً.
+  const guestCap = isGuest(context) ? guestLimit(config, "guestConvoyDailyCap") : null;
+  const needsCounter = dailyCap >= 0 || guestCap !== null;
   const todayKey = getBaghdadDayKey();
   const counterRef = db.collection("users").doc(uid).collection("dailyCounters").doc(todayKey);
 
   // عدّاد اليوم (إن وُجد سقف) وعدد العربات النشطة قراءتان مستقلتان أخريان —
   // بالتوازي لنفس السبب أعلاه.
   const [counterSnap, activeConvoys] = await Promise.all([
-    dailyCap >= 0 ? counterRef.get() : Promise.resolve(null),
+    needsCounter ? counterRef.get() : Promise.resolve(null),
     db.collection("convoys")
       .where("ownerId", "==", uid)
       .where("status", "==", "enRoute")
@@ -158,6 +162,17 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
     const convoyCount = counterSnap.exists ? (counterSnap.data().convoy?.[resourceType] || 0) : 0;
     if (convoyCount >= dailyCap) {
       throw new functions.https.HttpsError("resource-exhausted", "بلغت السقف اليومي لعربات هذا المورد");
+    }
+  }
+  if (guestCap !== null) {
+    const convoysToday = counterSnap.exists
+      ? Object.values(counterSnap.data().convoy || {}).reduce((sum, n) => sum + (n || 0), 0)
+      : 0;
+    if (convoysToday >= guestCap) {
+      throw new functions.https.HttpsError(
+        "resource-exhausted",
+        `حساب الضيف يرسل ${guestCap} عربة باليوم فقط. ${REGISTER_HINT}`
+      );
     }
   }
   if (activeConvoys.size >= config.convoyConcurrentLimit) {
