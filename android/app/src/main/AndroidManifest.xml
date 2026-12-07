@@ -6,7 +6,7 @@
     <!-- للتتبع في الخلفية (اختياري - للتطوير المستقبلي) -->
     <!-- <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" /> -->
 
-    <!-- ─── إذن الإنترنت (مطلوب لـ flutter_map / خرائط CartoDB) ─── -->
+    <!-- ─── إذن الإنترنت (مطلوب لـ Google Maps) ─── -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

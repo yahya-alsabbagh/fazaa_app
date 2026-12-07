@@ -112,7 +112,7 @@ class MarkerGenerator {
   }
 
   /// حقل مورد: أيقونة المورد فوق هالة نيونية شبه شفافة بلون خاص بذلك المورد
-  /// (راجع prompt_resources_final.md §7 — لون موحّد لكل مورد بكل الواجهة).
+  /// (راجع docs/prompt_resources_final.md §7 — لون موحّد لكل مورد بكل الواجهة).
   /// يرجع بايتات PNG خام (لا BitmapDescriptor) لاستخدامها مباشرة مع
   /// GroundOverlay عبر BitmapDescriptor.bytes(..., bitmapScaling: none).
   /// [iconFraction] نسبة قطر أيقونة المورد من قطر الهالة. عند مضاعفة قطر
