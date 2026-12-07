@@ -1,6 +1,6 @@
 // Layer B — نظام الموارد العادية (حديد، نفط، خردة تقنية، ذهب)
 // المرحلة 1: عرض الحقول بالخريطة + الجمع عبر عربة فقط (بلا حصاد بالحضور بعد).
-// راجع prompt_resources_final.md لكل الأرقام والمعادلات — كلها تُقرأ من
+// راجع docs/prompt_resources_final.md لكل الأرقام والمعادلات — كلها تُقرأ من
 // config/game_core_config، لا رقم واحد مكتوب هنا مباشرة.
 
 const functions = require("firebase-functions");

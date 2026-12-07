@@ -1,5 +1,5 @@
 // Layer A — ترقية مركز القيادة (القاعدة) بالموارد فقط بهذه المرحلة.
-// راجع prompt_resources_final.md §8 للتكلفة/الوقت — كلها تُقرأ من
+// راجع docs/prompt_resources_final.md §8 للتكلفة/الوقت — كلها تُقرأ من
 // config/game_core_config، لا رقم واحد مكتوب هنا مباشرة.
 
 const functions = require("firebase-functions");
