@@ -14,6 +14,7 @@ import 'core/services/player_base_service.dart';
 import 'core/services/resource_service.dart';
 
 import 'core/services/inbox_service.dart';
+import 'core/services/account_service.dart';
 import 'features/auth/login_screen.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
@@ -87,6 +88,10 @@ Future<void> main() async {
           value: clanService ?? ClanService(),
         ),
 
+        ChangeNotifierProvider<AccountService>(
+          create: (_) => AccountService(),
+          lazy: false,
+        ),
         ChangeNotifierProvider<InboxService>(
           create: (_) => InboxService(),
         ),

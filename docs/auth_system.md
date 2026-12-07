@@ -11,7 +11,7 @@
 1. **دخول**: رقم + رمز سري → `signInWithEmailAndPassword`. إذا الحساب بلا `phoneVerified`، الجهاز يرجع لوضع الضيف ويمر اللاعب على التحقق.
 2. **حساب جديد**: فشل الدخول → `checkUserExists` (يعتبر الحساب غير الموثَّق غير موجود) → `requestPhoneOtp`.
 3. **نسيت الرمز السري**: زر بنافذة الدخول → `requestPhoneOtp` → كود + رمز سري جديد.
-4. **التأكيد**: `verifyPhoneOtp(phone, code, password)` → السيرفر ينشئ الحساب أو يعيّن الرمز السري الجديد (ويخرج كل الجلسات القديمة بـ `revokeRefreshTokens`)، يضع `phoneVerified`، ويرجّع Custom Token → `signInWithCustomToken`.
+4. **التأكيد**: `verifyPhoneOtp(phone, code, password)` → السيرفر ينشئ الحساب (أو يرقّي حساب الضيف المستدعي نفسه فيبقى تقدمه — راجع [guest_mode.md](guest_mode.md)) أو يعيّن الرمز السري الجديد (ويخرج كل الجلسات القديمة بـ `revokeRefreshTokens`)، يضع `phoneVerified`، ويرجّع Custom Token → `signInWithCustomToken`.
 
 ## السيرفر
 | الدالة | النوع | الدور |

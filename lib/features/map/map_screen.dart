@@ -25,6 +25,7 @@ import '../../core/utils/marker_generator.dart';
 import '../../core/utils/resource_field_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
+import '../../shared_widgets/guest_banner.dart';
 
 
 class MainMapScreen extends StatefulWidget {
@@ -1107,9 +1108,16 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                     child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: PointerInterceptor(
-                child: StatusCard(
-                  playerName: context.watch<ClanService>().playerName,
-                  powerLevel: context.watch<ClanService>().energy,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StatusCard(
+                      playerName: context.watch<ClanService>().playerName,
+                      powerLevel: context.watch<ClanService>().energy,
+                    ),
+                    const SizedBox(height: 8),
+                    const GuestBanner(),
+                  ],
                 ),
               ),
             ),
