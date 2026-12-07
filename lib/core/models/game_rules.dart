@@ -95,6 +95,9 @@ class BuildingDef {
   final double timeGrowth;
   final int maxLevel;
 
+  /// زيادة سرعة التدريب لكل مستوى بعد الأول (0.05 = +5%)، للمباني اللي تدرّب.
+  final double trainingSpeedBonusPerLevel;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -107,7 +110,14 @@ class BuildingDef {
     required this.costGrowth,
     required this.timeGrowth,
     required this.maxLevel,
+    required this.trainingSpeedBonusPerLevel,
   });
+
+  /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
+  double trainingSpeedAt(int level) => 1 + trainingSpeedBonusPerLevel * math.max(0, level - 1);
+
+  /// ثواني تدريب الوحدة بعد سرعة المبنى، مقرّبة لعُشر ثانية مثل السيرفر.
+  double trainSecondsAt(int baseSeconds, int level) => (baseSeconds / trainingSpeedAt(level) * 10).round() / 10;
 
   /// المستوى 1 = البناء نفسه بالكلفة الأساسية.
   UpgradeSpec specFor(int targetLevel) => UpgradeSpec(
@@ -141,6 +151,7 @@ class BuildingDef {
         costGrowth: ((d['costGrowth'] ?? growth['costGrowth']) as num).toDouble(),
         timeGrowth: ((d['timeGrowth'] ?? growth['timeGrowth']) as num).toDouble(),
         maxLevel: math.min(((d['maxLevel'] ?? globalMax) as num).toInt(), globalMax),
+        trainingSpeedBonusPerLevel: (d['trainingSpeedBonusPerLevel'] as num?)?.toDouble() ?? 0,
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
@@ -232,7 +243,7 @@ class TrainingBatch {
   final String unitId;
   final int count;
   final DateTime startAt;
-  final int secondsPerUnit;
+  final double secondsPerUnit;
 
   const TrainingBatch({
     required this.unitId,
@@ -241,7 +252,7 @@ class TrainingBatch {
     required this.secondsPerUnit,
   });
 
-  Duration get _unit => Duration(seconds: secondsPerUnit);
+  Duration get _unit => Duration(milliseconds: (secondsPerUnit * 1000).round());
   DateTime get endAt => startAt.add(_unit * count);
 
   int doneAt(DateTime now) {
@@ -261,7 +272,53 @@ class TrainingBatch {
       unitId: unitId,
       count: count.toInt(),
       startAt: DateTime.fromMillisecondsSinceEpoch(startAt.toInt()),
-      secondsPerUnit: sec.toInt(),
+      secondsPerUnit: sec.toDouble(),
     );
   }
+}
+
+/// إعدادات العامل الثاني (`secondBuilder`، المواصفات 17.1).
+class SecondBuilderConfig {
+  final double trialHours;
+  final double rentHours;
+  final int rentGemPrice;
+  const SecondBuilderConfig(this.trialHours, this.rentHours, this.rentGemPrice);
+
+  static SecondBuilderConfig? fromConfig(Map<String, dynamic> data) {
+    final raw = (data['secondBuilder'] as Map?)?.cast<String, dynamic>();
+    if (raw == null) return null;
+    return SecondBuilderConfig(
+      (raw['trialHours'] as num).toDouble(),
+      (raw['rentHours'] as num).toDouble(),
+      (raw['rentGemPrice'] as num).toInt(),
+    );
+  }
+}
+
+/// حالة عمّال اللاعب من `users/{uid}.builders`.
+class BuildersState {
+  final DateTime? secondTrialStartedAt;
+  final DateTime? secondUntil;
+  final bool secondPermanent;
+  const BuildersState({this.secondTrialStartedAt, this.secondUntil, this.secondPermanent = false});
+
+  static const empty = BuildersState();
+
+  static BuildersState fromMap(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    if (m == null) return empty;
+    DateTime? at(String key) {
+      final v = m[key];
+      return v is num ? DateTime.fromMillisecondsSinceEpoch(v.toInt()) : null;
+    }
+
+    return BuildersState(
+      secondTrialStartedAt: at('secondTrialStartedAt'),
+      secondUntil: at('secondUntil'),
+      secondPermanent: m['secondPermanent'] == true,
+    );
+  }
+
+  bool get trialUsed => secondTrialStartedAt != null;
+  bool secondActiveAt(DateTime now) => secondPermanent || (secondUntil?.isAfter(now) ?? false);
 }

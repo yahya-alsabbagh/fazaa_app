@@ -80,9 +80,10 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _header(context, base, config),
+                  _header(context, base, config, clan),
                   const SizedBox(height: 14),
                   if (_message != null) SheetMessage(text: _message!, isError: _messageIsError),
+                  _buildersCard(base, config, clan),
                   _hqCard(base, config, clan),
                   const SizedBox(height: 6),
                   const Text('المباني', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
@@ -94,8 +95,20 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     );
   }
 
-  Widget _header(BuildContext context, PlayerBaseService base, GameConfigModel config) {
+  /// العمّال المتاحين الآن: الدائمين + العامل الثاني لو فعّال.
+  int _slotsNow(GameConfigModel config, ClanService clan) =>
+      config.buildQueueSlots + (clan.builders.secondActiveAt(DateTime.now()) ? 1 : 0);
+
+  /// هل البناء الجاي راح يفعّل التجربة المجانية؟ (نفس شرط reserveBuilder بالسيرفر)
+  bool _trialWouldStart(PlayerBaseService base, GameConfigModel config, ClanService clan) =>
+      config.secondBuilder != null &&
+      !clan.builders.secondActiveAt(DateTime.now()) &&
+      !clan.builders.trialUsed &&
+      base.activeConstructions == config.buildQueueSlots;
+
+  Widget _header(BuildContext context, PlayerBaseService base, GameConfigModel config, ClanService clan) {
     final busy = base.activeConstructions;
+    final slots = _slotsNow(config, clan);
     return Row(
       children: [
         const Icon(Icons.fort, color: AppTheme.neonCyan, size: 30),
@@ -109,14 +122,80 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                 ),
           ),
         ),
-        Icon(Icons.engineering,
-            size: 18, color: busy >= config.buildQueueSlots ? Colors.orangeAccent : AppTheme.textMuted),
+        const Icon(Icons.diamond, size: 16, color: Color(0xFFB47CFF)),
+        const SizedBox(width: 3),
+        Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+        const SizedBox(width: 12),
+        Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
         const SizedBox(width: 4),
-        Text(
-          'عمّال البناء $busy/${config.buildQueueSlots}',
-          style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
-        ),
+        Text('$busy/$slots', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
       ],
+    );
+  }
+
+  /// بطاقة العمّال: الأول دائم، والثاني تجربة/إيجار/دائم (المواصفات 17.1).
+  Widget _buildersCard(PlayerBaseService base, GameConfigModel config, ClanService clan) {
+    final second = config.secondBuilder;
+    if (second == null) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final b = clan.builders;
+    final active = b.secondActiveAt(now);
+    final rentDays = (second.rentHours / 24).round();
+
+    String status;
+    if (b.secondPermanent) {
+      status = 'دائم';
+    } else if (active) {
+      final onTrial = b.trialUsed &&
+          b.secondUntil!.difference(b.secondTrialStartedAt!).inMinutes == (second.trialHours * 60).round();
+      status = '${onTrial ? 'تجربة مجانية' : 'مستأجر'} — باقي ${formatDuration(b.secondUntil!.difference(now))}';
+    } else if (!b.trialUsed) {
+      status = 'جرّبه مجاناً ${second.trialHours.round()} ساعة: يتفعّل أول ما تبني والعامل الأول مشغول';
+    } else {
+      status = 'مقفل';
+    }
+
+    Widget row(String title, String text, {Color color = Colors.white}) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.engineering, size: 18, color: color),
+              const SizedBox(width: 6),
+              Text('$title: ', style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold)),
+              Expanded(child: Text(text, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13))),
+            ],
+          ),
+        );
+
+    return GameCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row('العامل الأول', 'دائم', color: AppTheme.neonCyan),
+          row('العامل الثاني', status, color: active ? AppTheme.neonCyan : AppTheme.textMuted),
+          if (!b.secondPermanent && (b.trialUsed || active)) ...[
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: _busyId != null || clan.gems < second.rentGemPrice
+                  ? null
+                  : () => _run('rent', () => context.read<PlayerBaseService>().rentSecondBuilder(),
+                      'العامل الثاني صار وياك لمدة $rentDays أيام!'),
+              icon: const Icon(Icons.diamond, size: 16),
+              label: Text(clan.gems < second.rentGemPrice
+                  ? 'تحتاج ${second.rentGemPrice} جوهرة للإيجار ($rentDays أيام)'
+                  : '${active ? 'مدّد' : 'استأجر'} $rentDays أيام بـ${second.rentGemPrice} جوهرة'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFB47CFF),
+                side: const BorderSide(color: Color(0xFFB47CFF)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text('الجواهر تنكسب من المسابقات والفعاليات. وعرض العامل الدائم قريباً.',
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 11.5)),
+          ],
+        ],
+      ),
     );
   }
 
@@ -161,16 +240,25 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     required String success,
     String? blockedReason,
   }) {
-    final workersBusy = base.activeConstructions >= config.buildQueueSlots;
-    final reason = blockedReason ??
-        (workersBusy ? 'عمّال البناء مشغولين' : (!canAfford(clan, spec.cost) ? 'الموارد ما تكفي' : null));
+    final trial = _trialWouldStart(base, config, clan);
+    final workersBusy = base.activeConstructions >= _slotsNow(config, clan) && !trial;
+    final reason =
+        blockedReason ?? (workersBusy ? 'العمّال مشغولين' : (!canAfford(clan, spec.cost) ? 'الموارد ما تكفي' : null));
+    final message =
+        trial ? '$success وتفعّل العامل الثاني مجاناً لمدة ${config.secondBuilder!.trialHours.round()} ساعة!' : success;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         CostChips(cost: spec.cost, config: config, clan: clan, duration: spec.duration),
+        if (trial && blockedReason == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('العامل الأول مشغول، فهذا البناء راح يشغّل العامل الثاني مجاناً',
+                style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
+          ),
         const SizedBox(height: 10),
         ElevatedButton(
-          onPressed: reason != null || _busyId != null ? null : () => _run(id, onTap, success),
+          onPressed: reason != null || _busyId != null ? null : () => _run(id, onTap, message),
           child: _busyId == id
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : Text(reason ?? label),
@@ -212,6 +300,9 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       ),
     );
   }
+
+  /// مضاعف السرعة → نسبة الزيادة المئوية (1.15 → 15).
+  String _pct(double speed) => ((speed - 1) * 100).round().toString();
 
   Widget _buildingCard(BuildingDef def, PlayerBaseService base, GameConfigModel config, ClanService clan) {
     final level = base.buildingLevel(def.id);
@@ -258,6 +349,14 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _titleRow(buildingIcon(def.icon), def.displayName, level, subtitle: def.description),
+          if (def.trainingSpeedBonusPerLevel > 0 && level > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'سرعة التدريب +${_pct(def.trainingSpeedAt(level))}%'
+              '${next <= def.maxLevel ? '  ←  +${_pct(def.trainingSpeedAt(next))}% بالمستوى $next' : ''}',
+              style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5),
+            ),
+          ],
           const SizedBox(height: 12),
           body,
           if (trains && level > 0) ...[

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/game_rules.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 
@@ -18,6 +19,8 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   int _captureCount = 0;
   int _power = 0;
   Map<String, int> _resources = const {};
+  int _gems = 0;
+  BuildersState _builders = BuildersState.empty;
 
   bool _isInit = false;
   String _playerName = 'لاعب';
@@ -36,6 +39,10 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   String get playerName => _playerName;
   // موارد نظام الحصاد (حديد/نفط/خردة تقنية) — الذهب عملة موحّدة، يبقى بـ[userGold].
   Map<String, int> get resources => _resources;
+
+  /// الجواهر وحالة العمّال (المواصفات 17.1) — يكتبها السيرفر وحده.
+  int get gems => _gems;
+  BuildersState get builders => _builders;
 
   @override
   void dispose() {
@@ -121,6 +128,8 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
         _resources = rawResources is Map
             ? rawResources.map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0))
             : const {};
+        _gems = (data['gems'] as num?)?.toInt() ?? 0;
+        _builders = BuildersState.fromMap(data['builders']);
         if (data.containsKey('playerName')) {
           _playerName = data['playerName'];
         } else if (_playerName == 'لاعب') {
@@ -248,6 +257,8 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
      _clanName = '';
      _clanColor = AppTheme.cyberRed;
      _userGold = 0;
+     _gems = 0;
+     _builders = BuildersState.empty;
      _userLevel = 1;
   }
 

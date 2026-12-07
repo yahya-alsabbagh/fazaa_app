@@ -42,7 +42,7 @@ exports.trainUnits = functions.https.onCall(async (data, context) => {
     );
   }
   const trainedIn = requireConfig(def.trainedIn, `units.${unitId}.trainedIn`);
-  const secondsPerUnit = requireConfig(def.trainSeconds, `units.${unitId}.trainSeconds`);
+  const baseSecondsPerUnit = requireConfig(def.trainSeconds, `units.${unitId}.trainSeconds`);
   const storage = requireConfig(def.storage, `units.${unitId}.storage`);
   const maxBatches = requireConfig(config.trainingQueueMaxBatches, "trainingQueueMaxBatches");
 
@@ -62,9 +62,11 @@ exports.trainUnits = functions.https.onCall(async (data, context) => {
     const now = Date.now();
     const base = settleBase(baseSnap.data(), now);
 
-    const buildingName = config.buildings?.[trainedIn]?.displayName || trainedIn;
+    const buildingDef = config.buildings?.[trainedIn] || {};
+    const buildingName = buildingDef.displayName || trainedIn;
+    const buildingLevel = base.buildings[trainedIn]?.level || 0;
     const requiredLevel = def.requiresBuildingLevel ?? 1;
-    if ((base.buildings[trainedIn]?.level || 0) < requiredLevel) {
+    if (buildingLevel < requiredLevel) {
       throw new functions.https.HttpsError(
         "failed-precondition",
         requiredLevel > 1
@@ -99,6 +101,9 @@ exports.trainUnits = functions.https.onCall(async (data, context) => {
     const userData = userSnap.exists ? userSnap.data() : {};
     assertAffordable(config, userData, cost);
 
+    // كل مستوى للمبنى بعد الأول يزيد سرعة التدريب (`trainingSpeedBonusPerLevel`).
+    const speed = 1 + (buildingDef.trainingSpeedBonusPerLevel || 0) * (buildingLevel - 1);
+    const secondsPerUnit = Math.round((baseSecondsPerUnit / speed) * 10) / 10;
     const startAt = Math.max(now, queueEndsAt(queue));
     const batch = { unitId, count, startAt, secondsPerUnit };
     army.queues[trainedIn] = [...queue, batch];
