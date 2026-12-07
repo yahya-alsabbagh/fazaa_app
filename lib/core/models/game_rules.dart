@@ -1,0 +1,267 @@
+import 'dart:math' as math;
+
+/// نظير functions/game_rules.js بالعميل — للعرض فقط (الكلفة والوقت والسعة
+/// والوحدات الجاهزة)؛ السيرفر يعيد الحساب ويرفض أي طلب غير صالح. أي تعديل
+/// بالمعادلات هناك يُطبَّق هنا أيضاً. راجع docs/buildings_army.md.
+
+typedef Cost = Map<String, int>;
+
+Cost _scaleCost(Cost base, double growth, int steps) =>
+    base.map((k, v) => MapEntry(k, (v * math.pow(growth, steps)).round()));
+
+double _scaleMinutes(double base, double growth, int steps) => base * math.pow(growth, steps);
+
+Cost _parseCost(Object? raw) {
+  final map = (raw as Map?)?.cast<String, dynamic>() ?? const {};
+  return map.map((k, v) => MapEntry(k, (v as num).toInt()));
+}
+
+/// كلفة ووقت خطوة بناء/ترقية واحدة.
+class UpgradeSpec {
+  final Cost cost;
+  final double minutes;
+  const UpgradeSpec(this.cost, this.minutes);
+
+  Duration get duration => Duration(milliseconds: (minutes * 60000).round());
+}
+
+/// معادلة ترقية مركز القيادة (`hqUpgrade`) + أي قيمة صريحة لمستوى معيّن.
+class HqUpgradeFormula {
+  final Cost baseCost;
+  final double baseTimeMinutes;
+  final double costGrowth;
+  final double timeGrowth;
+  final int maxLevel;
+  final Map<int, Cost> costOverrides;
+  final Map<int, double> timeOverrides;
+
+  const HqUpgradeFormula({
+    required this.baseCost,
+    required this.baseTimeMinutes,
+    required this.costGrowth,
+    required this.timeGrowth,
+    required this.maxLevel,
+    required this.costOverrides,
+    required this.timeOverrides,
+  });
+
+  static HqUpgradeFormula? fromConfig(Map<String, dynamic> data) {
+    final raw = (data['hqUpgrade'] as Map?)?.cast<String, dynamic>();
+    if (raw == null) return null;
+    int? levelOf(String key) => int.tryParse(key.replaceFirst('level', ''));
+    final costOverrides = <int, Cost>{};
+    ((data['hqUpgradeCost'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {
+      final level = levelOf(k);
+      if (level != null) costOverrides[level] = _parseCost(v);
+    });
+    final timeOverrides = <int, double>{};
+    ((data['hqUpgradeTimeMinutes'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {
+      final level = levelOf(k);
+      if (level != null && v is num) timeOverrides[level] = v.toDouble();
+    });
+    return HqUpgradeFormula(
+      baseCost: _parseCost(raw['baseCost']),
+      baseTimeMinutes: (raw['baseTimeMinutes'] as num).toDouble(),
+      costGrowth: (raw['costGrowth'] as num).toDouble(),
+      timeGrowth: (raw['timeGrowth'] as num).toDouble(),
+      maxLevel: (raw['maxLevel'] as num).toInt(),
+      costOverrides: costOverrides,
+      timeOverrides: timeOverrides,
+    );
+  }
+
+  /// null = ما بعده مستوى.
+  UpgradeSpec? specFor(int targetLevel) {
+    if (targetLevel < 2 || targetLevel > maxLevel) return null;
+    final steps = targetLevel - 2;
+    return UpgradeSpec(
+      costOverrides[targetLevel] ?? _scaleCost(baseCost, costGrowth, steps),
+      timeOverrides[targetLevel] ?? _scaleMinutes(baseTimeMinutes, timeGrowth, steps),
+    );
+  }
+}
+
+/// تعريف مبنى من `buildings.<id>` بالإعدادات.
+class BuildingDef {
+  final String id;
+  final String displayName;
+  final String description;
+  final String icon;
+  final int order;
+  final int unlockHqLevel;
+  final Cost baseCost;
+  final double baseTimeMinutes;
+  final double costGrowth;
+  final double timeGrowth;
+  final int maxLevel;
+
+  const BuildingDef({
+    required this.id,
+    required this.displayName,
+    required this.description,
+    required this.icon,
+    required this.order,
+    required this.unlockHqLevel,
+    required this.baseCost,
+    required this.baseTimeMinutes,
+    required this.costGrowth,
+    required this.timeGrowth,
+    required this.maxLevel,
+  });
+
+  /// المستوى 1 = البناء نفسه بالكلفة الأساسية.
+  UpgradeSpec specFor(int targetLevel) => UpgradeSpec(
+        _scaleCost(baseCost, costGrowth, targetLevel - 1),
+        _scaleMinutes(baseTimeMinutes, timeGrowth, targetLevel - 1),
+      );
+
+  /// يقرأ كل المباني المفعّلة مرتبة حسب `order`. مبنى ناقص الحقول يُتجاهل
+  /// (السيرفر يرفضه أيضاً).
+  static List<BuildingDef> listFromConfig(Map<String, dynamic> data) {
+    final growth = (data['buildingGrowth'] as Map?)?.cast<String, dynamic>();
+    final raw = (data['buildings'] as Map?)?.cast<String, dynamic>();
+    if (growth == null || raw == null) return const [];
+    final globalMax = (growth['maxLevel'] as num).toInt();
+    final defs = <BuildingDef>[];
+    raw.forEach((id, value) {
+      final d = (value as Map?)?.cast<String, dynamic>();
+      if (d == null || d['enabled'] == false) return;
+      final unlock = d['unlockHqLevel'] as num?;
+      final baseTime = d['baseTimeMinutes'] as num?;
+      if (unlock == null || baseTime == null || d['baseCost'] == null) return;
+      defs.add(BuildingDef(
+        id: id,
+        displayName: d['displayName'] as String? ?? id,
+        description: d['description'] as String? ?? '',
+        icon: d['icon'] as String? ?? id,
+        order: (d['order'] as num?)?.toInt() ?? 999,
+        unlockHqLevel: unlock.toInt(),
+        baseCost: _parseCost(d['baseCost']),
+        baseTimeMinutes: baseTime.toDouble(),
+        costGrowth: ((d['costGrowth'] ?? growth['costGrowth']) as num).toDouble(),
+        timeGrowth: ((d['timeGrowth'] ?? growth['timeGrowth']) as num).toDouble(),
+        maxLevel: math.min(((d['maxLevel'] ?? globalMax) as num).toInt(), globalMax),
+      ));
+    });
+    defs.sort((a, b) => a.order.compareTo(b.order));
+    return defs;
+  }
+}
+
+/// تعريف وحدة من `units.<id>` بالإعدادات (المواصفات 6.1).
+class UnitDef {
+  final String id;
+  final String displayName;
+  final String role;
+  final String trainedIn;
+  final int requiresBuildingLevel;
+  final Cost cost;
+  final int trainSeconds;
+  final int storage;
+  final int attack;
+  final int defense;
+  final int health;
+  final int order;
+  final bool enabled;
+  final String? lockedReason;
+
+  const UnitDef({
+    required this.id,
+    required this.displayName,
+    required this.role,
+    required this.trainedIn,
+    required this.requiresBuildingLevel,
+    required this.cost,
+    required this.trainSeconds,
+    required this.storage,
+    required this.attack,
+    required this.defense,
+    required this.health,
+    required this.order,
+    required this.enabled,
+    required this.lockedReason,
+  });
+
+  static Map<String, UnitDef> mapFromConfig(Map<String, dynamic> data) {
+    final raw = (data['units'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final units = <String, UnitDef>{};
+    raw.forEach((id, value) {
+      final d = (value as Map?)?.cast<String, dynamic>();
+      if (d == null || d['trainedIn'] == null || d['storage'] == null || d['trainSeconds'] == null) {
+        return;
+      }
+      int n(String key) => (d[key] as num?)?.toInt() ?? 0;
+      units[id] = UnitDef(
+        id: id,
+        displayName: d['displayName'] as String? ?? id,
+        role: d['role'] as String? ?? '',
+        trainedIn: d['trainedIn'] as String,
+        requiresBuildingLevel: (d['requiresBuildingLevel'] as num?)?.toInt() ?? 1,
+        cost: _parseCost(d['cost']),
+        trainSeconds: n('trainSeconds'),
+        storage: n('storage'),
+        attack: n('attack'),
+        defense: n('defense'),
+        health: n('health'),
+        order: (d['order'] as num?)?.toInt() ?? 999,
+        enabled: d['enabled'] != false,
+        lockedReason: d['lockedReason'] as String?,
+      );
+    });
+    return units;
+  }
+}
+
+/// سعة الجيش (المواصفات 8.3): base + perLevelSquared × المستوى².
+class ArmyCapacityFormula {
+  final int base;
+  final int perLevelSquared;
+  const ArmyCapacityFormula(this.base, this.perLevelSquared);
+
+  static ArmyCapacityFormula? fromConfig(Map<String, dynamic> data) {
+    final raw = (data['armyCapacity'] as Map?)?.cast<String, dynamic>();
+    if (raw == null) return null;
+    return ArmyCapacityFormula((raw['base'] as num).toInt(), (raw['perLevelSquared'] as num).toInt());
+  }
+
+  int capacityAt(int hqLevel) => base + perLevelSquared * hqLevel * hqLevel;
+}
+
+/// دفعة تدريب: وحدة تطلع كل [secondsPerUnit] ابتداءً من [startAt].
+class TrainingBatch {
+  final String unitId;
+  final int count;
+  final DateTime startAt;
+  final int secondsPerUnit;
+
+  const TrainingBatch({
+    required this.unitId,
+    required this.count,
+    required this.startAt,
+    required this.secondsPerUnit,
+  });
+
+  Duration get _unit => Duration(seconds: secondsPerUnit);
+  DateTime get endAt => startAt.add(_unit * count);
+
+  int doneAt(DateTime now) {
+    if (!now.isAfter(startAt)) return 0;
+    return math.min(count, now.difference(startAt).inMilliseconds ~/ _unit.inMilliseconds);
+  }
+
+  static TrainingBatch? fromMap(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    if (m == null) return null;
+    final startAt = m['startAt'] as num?;
+    final count = m['count'] as num?;
+    final sec = m['secondsPerUnit'] as num?;
+    final unitId = m['unitId'] as String?;
+    if (startAt == null || count == null || sec == null || unitId == null) return null;
+    return TrainingBatch(
+      unitId: unitId,
+      count: count.toInt(),
+      startAt: DateTime.fromMillisecondsSinceEpoch(startAt.toInt()),
+      secondsPerUnit: sec.toInt(),
+    );
+  }
+}

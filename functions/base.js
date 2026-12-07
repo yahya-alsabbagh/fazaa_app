@@ -1,22 +1,19 @@
-// Layer A — ترقية مركز القيادة (القاعدة) بالموارد فقط بهذه المرحلة.
-// راجع prompt_resources_final.md §8 للتكلفة/الوقت — كلها تُقرأ من
-// config/game_core_config، لا رقم واحد مكتوب هنا مباشرة.
+// Layer A — ترقية مركز القيادة (القاعدة) بالموارد.
+// الكلفة والوقت من معادلة `hqUpgrade` بـgame_core_config (المواصفات 4.2/4.5)،
+// مع أي قيمة صريحة لمستوى معيّن بـ`hqUpgradeCost`/`hqUpgradeTimeMinutes`.
+// راجع docs/buildings_army.md.
 
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
-
-// نسخة محلية صغيرة عمداً (لا استيراد من resources.js): أي رمز يُضاف لصادرات
-// ذلك الملف يُدمَج تلقائياً بصادرات functions/index.js عبر
-// `Object.assign(exports, require("./resources"))`، فقد يُفسَّر خطأً كدالة
-// قابلة للنشر.
-async function getGameCoreConfig() {
-  const snap = await admin.firestore().collection("config").doc("game_core_config").get();
-  if (!snap.exists) {
-    throw new functions.https.HttpsError("failed-precondition", "game_core_config غير موجود");
-  }
-  return snap.data();
-}
+const {
+  getGameCoreConfig,
+  requireConfig,
+  hqUpgradeSpec,
+  settleBase,
+  assertAffordable,
+  deductionPatch,
+} = require("./game_rules");
 
 // ── startHqUpgrade ───────────────────────────────────────────────
 exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
@@ -36,15 +33,19 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
     if (!baseSnap.exists) {
       throw new functions.https.HttpsError("failed-precondition", "يجب بناء قاعدة أولاً");
     }
-    const base = baseSnap.data();
-    if (base.hqUpgrade) {
+    const now = Date.now();
+    const state = settleBase(baseSnap.data(), now);
+    if (state.hqUpgrade) {
       throw new functions.https.HttpsError("failed-precondition", "توجد ترقية جارية بالفعل");
     }
+    const slots = requireConfig(config.buildQueueSlots, "buildQueueSlots");
+    if (state.activeConstructions >= slots) {
+      throw new functions.https.HttpsError("failed-precondition", "عمّال البناء مشغولين. انتظر لما يخلص البناء الحالي");
+    }
 
-    const currentLevel = base.hqLevel || 1;
-    const targetLevel = currentLevel + 1;
-    const cost = config.hqUpgradeCost?.[`level${targetLevel}`];
-    if (!cost) {
+    const targetLevel = state.hqLevel + 1;
+    const spec = hqUpgradeSpec(config, targetLevel);
+    if (!spec) {
       throw new functions.https.HttpsError("failed-precondition", "أقصى مستوى متاح حالياً");
     }
     if (isGuest(context)) {
@@ -58,21 +59,12 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
     }
 
     const userData = userSnap.exists ? userSnap.data() : {};
-    const iron = userData.resources?.iron || 0;
-    const gold = userData.gold || 0;
-    if (iron < cost.iron || gold < cost.gold) {
-      throw new functions.https.HttpsError("failed-precondition", "الموارد غير كافية للترقية");
-    }
+    assertAffordable(config, userData, spec.cost);
 
-    const minutes = config.hqUpgradeTimeMinutes?.[`level${targetLevel}`] ?? 20;
-    const now = Date.now();
-    const completeAt = now + minutes * 60000;
-
-    tx.update(userRef, {
-      "resources.iron": admin.firestore.FieldValue.increment(-cost.iron),
-      gold: admin.firestore.FieldValue.increment(-cost.gold),
-    });
+    const completeAt = Math.round(now + spec.minutes * 60000);
+    tx.update(userRef, deductionPatch(spec.cost));
     tx.update(baseRef, {
+      ...state.patch,
       hqUpgrade: { targetLevel, startedAt: now, completeAt },
     });
 
@@ -82,7 +74,8 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
 
 // ── completeHqUpgrade ────────────────────────────────────────────
 // تقييم كسول — بلا أي cron، نفس فكرة collectConvoy: الجاهزية تُحسب عند
-// الاستدعاء (`now >= completeAt`)، لا تُخزَّن كحالة منفصلة.
+// الاستدعاء (`now >= completeAt`)، لا تُخزَّن كحالة منفصلة. أي عملية بناء
+// لاحقة تثبّت الترقية المنتهية أيضاً (settleBase)، فهذا الاستدعاء للعرض الفوري.
 exports.completeHqUpgrade = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");

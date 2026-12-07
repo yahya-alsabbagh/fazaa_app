@@ -1,0 +1,195 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models/game_rules.dart';
+import '../../core/models/resource_models.dart';
+import '../../core/services/clan_service.dart';
+import '../../core/theme/app_theme.dart';
+
+/// قطع واجهة مشتركة بين شاشة "قاعدتي" وشاشة الثكنة.
+
+/// رصيد اللاعب من مورد معيّن (الذهب حقل مستقل، والباقي تحت resources).
+int balanceOf(ClanService clan, String resource) =>
+    resource == 'gold' ? clan.userGold : (clan.resources[resource] ?? 0);
+
+bool canAfford(ClanService clan, Cost cost) => cost.entries.every((e) => balanceOf(clan, e.key) >= e.value);
+
+/// "1س 05د" / "4د 30ث" / "25ث".
+String formatDuration(Duration d) {
+  if (d.isNegative) d = Duration.zero;
+  final h = d.inHours;
+  final m = d.inMinutes % 60;
+  final s = d.inSeconds % 60;
+  if (h > 0) return '$hس ${m.toString().padLeft(2, '0')}د';
+  if (m > 0) return '$mد ${s.toString().padLeft(2, '0')}ث';
+  return '$sث';
+}
+
+/// أيقونة مؤقتة لكل مبنى حسب حقل `icon` بالإعدادات (الرسومات النهائية لاحقاً).
+IconData buildingIcon(String key) => switch (key) {
+      'hq' => Icons.location_city,
+      'barracks' => Icons.groups_2,
+      _ => Icons.domain,
+    };
+
+IconData unitIcon(String unitId) => switch (unitId) {
+      'rifleman' => Icons.person,
+      'rpg' => Icons.rocket_launch,
+      'sniper' => Icons.gps_fixed,
+      _ => Icons.person_outline,
+    };
+
+/// شرائح الكلفة: الناقص منها بالأحمر.
+class CostChips extends StatelessWidget {
+  final Cost cost;
+  final GameConfigModel config;
+  final ClanService clan;
+  final Duration? duration;
+
+  const CostChips({
+    super.key,
+    required this.cost,
+    required this.config,
+    required this.clan,
+    this.duration,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final e in cost.entries)
+          _chip(
+            '${e.value} ${config.resourceName(e.key)}',
+            balanceOf(clan, e.key) >= e.value ? Colors.white : AppTheme.cyberRed,
+          ),
+        if (duration != null) _chip('⏱ ${formatDuration(duration!)}', AppTheme.textMuted),
+      ],
+    );
+  }
+
+  Widget _chip(String text, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(text, style: TextStyle(color: color, fontSize: 12)),
+      );
+}
+
+/// شريط تقدّم بعملية جارية مع الوقت المتبقي.
+class TimedProgress extends StatelessWidget {
+  final String label;
+  final DateTime startedAt;
+  final DateTime completeAt;
+
+  const TimedProgress({
+    super.key,
+    required this.label,
+    required this.startedAt,
+    required this.completeAt,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final total = completeAt.difference(startedAt).inMilliseconds;
+    final fraction = total <= 0 ? 1.0 : (now.difference(startedAt).inMilliseconds / total).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 12.5))),
+            Text(
+              'باقي ${formatDuration(completeAt.difference(now))}',
+              style: const TextStyle(color: AppTheme.neonCyan, fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fraction,
+            minHeight: 6,
+            backgroundColor: Colors.white.withValues(alpha: 0.08),
+            valueColor: const AlwaysStoppedAnimation(AppTheme.neonCyan),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// إطار الورقة السفلية بنفس أسلوب باقي أوراق الخريطة.
+class GameSheetFrame extends StatelessWidget {
+  final Widget child;
+  const GameSheetFrame({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+        ),
+        child: SafeArea(top: false, child: child),
+      ),
+    );
+  }
+}
+
+/// رسالة داخل الورقة (الـSnackBar يطلع تحت الورقة فما ينشاف).
+class SheetMessage extends StatelessWidget {
+  final String text;
+  final bool isError;
+  const SheetMessage({super.key, required this.text, required this.isError});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? AppTheme.cyberRed : Colors.greenAccent;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 13)),
+    );
+  }
+}
+
+/// بطاقة مبنى/عنصر داخل الأوراق.
+class GameCard extends StatelessWidget {
+  final Widget child;
+  final bool dimmed;
+  const GameCard({super.key, required this.child, this.dimmed = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: dimmed ? 0.55 : 1,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceDark,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.neonCyan.withValues(alpha: dimmed ? 0.1 : 0.3)),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
