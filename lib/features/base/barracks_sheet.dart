@@ -180,7 +180,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
 
   Widget _queue(List<({TrainingBatch batch, int remaining})> pending, GameConfigModel config, DateTime now) {
     final current = pending.first;
-    final unitMs = current.batch.secondsPerUnit * 1000;
+    final unitMs = (current.batch.secondsPerUnit * 1000).round();
     final elapsedInUnit =
         now.isAfter(current.batch.startAt) ? now.difference(current.batch.startAt).inMilliseconds % unitMs : 0;
     final unitStart = now.subtract(Duration(milliseconds: elapsedInUnit));
@@ -273,7 +273,9 @@ class _BarracksSheetState extends State<BarracksSheet> {
               cost: total,
               config: config,
               clan: clan,
-              duration: Duration(seconds: unit.trainSeconds * count),
+              duration: Duration(
+                  milliseconds:
+                      (widget.building.trainSecondsAt(unit.trainSeconds, buildingLevel) * 1000 * count).round()),
             ),
             const SizedBox(height: 10),
             Row(

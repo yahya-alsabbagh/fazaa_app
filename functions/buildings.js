@@ -9,6 +9,8 @@ const {
   requireConfig,
   buildingUpgradeSpec,
   settleBase,
+  reserveBuilder,
+  secondBuilderActive,
   assertAffordable,
   deductionPatch,
 } = require("./game_rules");
@@ -66,21 +68,53 @@ exports.startBuildingUpgrade = functions.https.onCall(async (data, context) => {
         `طوّر مركز القيادة لمستوى ${targetLevel} أولاً`
       );
     }
-    const slots = requireConfig(config.buildQueueSlots, "buildQueueSlots");
-    if (state.activeConstructions >= slots) {
-      throw new functions.https.HttpsError("failed-precondition", "عمّال البناء مشغولين. انتظر لما يخلص البناء الحالي");
-    }
-
     const userData = userSnap.exists ? userSnap.data() : {};
     assertAffordable(config, userData, spec.cost);
+    const builder = reserveBuilder(config, userData, state.activeConstructions, now);
 
     const completeAt = Math.round(now + spec.minutes * 60000);
-    tx.update(userRef, deductionPatch(spec.cost));
+    tx.update(userRef, { ...deductionPatch(spec.cost), ...builder.userPatch });
     tx.update(baseRef, {
       ...state.patch,
       [`buildingUpgrades.${buildingId}`]: { targetLevel, startedAt: now, completeAt },
     });
 
-    return { buildingId, targetLevel, completeAt };
+    return { buildingId, targetLevel, completeAt, trialActivated: builder.trialActivated };
+  });
+});
+
+// ── rentSecondBuilder ────────────────────────────────────────────
+// إيجار العامل الثاني بالجواهر (المواصفات 17.1). لو العامل فعّال، المدة
+// تنضاف على نهايته الحالية. الشراء الدائم يجي من عرض بفلوس حقيقية، وتمنحه
+// الإدارة (`builders.secondPermanent`).
+exports.rentSecondBuilder = functions.https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
+  }
+  const config = await getGameCoreConfig();
+  const second = requireConfig(config.secondBuilder, "secondBuilder");
+  const userRef = admin.firestore().collection("users").doc(context.auth.uid);
+
+  return admin.firestore().runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const userData = userSnap.exists ? userSnap.data() : {};
+    if (userData.builders?.secondPermanent === true) {
+      throw new functions.https.HttpsError("failed-precondition", "العامل الثاني عندك دائم");
+    }
+    const gems = userData.gems || 0;
+    if (gems < second.rentGemPrice) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        `الجواهر ما تكفي. تحتاج ${second.rentGemPrice} وعندك ${gems}`
+      );
+    }
+    const now = Date.now();
+    const from = secondBuilderActive(userData, now) ? Math.max(now, userData.builders?.secondUntil || 0) : now;
+    const secondUntil = from + second.rentHours * 3600000;
+    tx.set(userRef, {
+      gems: admin.firestore.FieldValue.increment(-second.rentGemPrice),
+      builders: { secondUntil },
+    }, { merge: true });
+    return { secondUntil };
   });
 });

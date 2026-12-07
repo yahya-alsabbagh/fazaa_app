@@ -131,8 +131,11 @@ class GameConfigModel {
 
   final ArmyCapacityFormula? armyCapacity;
 
-  /// عدد عمليات البناء المتزامنة (مركز القيادة + المباني معاً).
+  /// العمّال الدائمين للكل (مركز القيادة والمباني يشتغلون عليهم سوية).
   final int buildQueueSlots;
+
+  /// العامل الثاني: التجربة والإيجار بالجواهر (المواصفات 17.1).
+  final SecondBuilderConfig? secondBuilder;
 
   /// الأسماء المعروضة للموارد (المواصفات 0.2).
   final Map<String, String> resourceDisplayName;
@@ -152,6 +155,7 @@ class GameConfigModel {
     required this.units,
     required this.armyCapacity,
     required this.buildQueueSlots,
+    required this.secondBuilder,
     required this.resourceDisplayName,
   });
 
@@ -174,6 +178,7 @@ class GameConfigModel {
       units: UnitDef.mapFromConfig(data),
       armyCapacity: ArmyCapacityFormula.fromConfig(data),
       buildQueueSlots: (data['buildQueueSlots'] as num?)?.toInt() ?? 1,
+      secondBuilder: SecondBuilderConfig.fromConfig(data),
       resourceDisplayName: ((data['resourceDisplayName'] as Map?)?.cast<String, dynamic>() ?? {})
           .map((k, v) => MapEntry(k, v as String)),
     );

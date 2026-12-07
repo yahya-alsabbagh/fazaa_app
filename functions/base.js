@@ -8,9 +8,9 @@ const admin = require("firebase-admin");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
 const {
   getGameCoreConfig,
-  requireConfig,
   hqUpgradeSpec,
   settleBase,
+  reserveBuilder,
   assertAffordable,
   deductionPatch,
 } = require("./game_rules");
@@ -38,11 +38,6 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
     if (state.hqUpgrade) {
       throw new functions.https.HttpsError("failed-precondition", "توجد ترقية جارية بالفعل");
     }
-    const slots = requireConfig(config.buildQueueSlots, "buildQueueSlots");
-    if (state.activeConstructions >= slots) {
-      throw new functions.https.HttpsError("failed-precondition", "عمّال البناء مشغولين. انتظر لما يخلص البناء الحالي");
-    }
-
     const targetLevel = state.hqLevel + 1;
     const spec = hqUpgradeSpec(config, targetLevel);
     if (!spec) {
@@ -60,15 +55,16 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
 
     const userData = userSnap.exists ? userSnap.data() : {};
     assertAffordable(config, userData, spec.cost);
+    const builder = reserveBuilder(config, userData, state.activeConstructions, now);
 
     const completeAt = Math.round(now + spec.minutes * 60000);
-    tx.update(userRef, deductionPatch(spec.cost));
+    tx.update(userRef, { ...deductionPatch(spec.cost), ...builder.userPatch });
     tx.update(baseRef, {
       ...state.patch,
       hqUpgrade: { targetLevel, startedAt: now, completeAt },
     });
 
-    return { targetLevel, completeAt };
+    return { targetLevel, completeAt, trialActivated: builder.trialActivated };
   });
 });
 

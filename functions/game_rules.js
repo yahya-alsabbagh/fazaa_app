@@ -108,6 +108,44 @@ function settleBase(base, now) {
   return { hqLevel, hqUpgrade, buildings, upgrades, activeConstructions, patch };
 }
 
+// ── عمّال البناء (المواصفات 17.1) ────────────────────────────────
+// `buildQueueSlots` = العمّال الدائمين للكل. العامل الثاني فعّال لو مشترى
+// دائماً (`builders.secondPermanent`) أو ضمن مدة تجربة/إيجار (`builders.secondUntil`).
+function secondBuilderActive(userData, now) {
+  const b = userData.builders || {};
+  return b.secondPermanent === true || (b.secondUntil || 0) > now;
+}
+
+/**
+ * يحجز عاملاً لعملية بناء جديدة. لو كل العمّال مشغولين والتجربة المجانية ما
+ * انستخدمت، يفعّلها تلقائياً (القرار: التجربة تبدي أول ما يحتاج اللاعب عاملاً
+ * ثانياً). يرجع حقول وثيقة اللاعب اللي لازم تنكتب، أو يرفض الطلب.
+ */
+function reserveBuilder(config, userData, activeConstructions, now) {
+  const permanentSlots = requireConfig(config.buildQueueSlots, "buildQueueSlots");
+  const second = requireConfig(config.secondBuilder, "secondBuilder");
+  const active = secondBuilderActive(userData, now);
+  const slots = permanentSlots + (active ? 1 : 0);
+  if (activeConstructions < slots) return { userPatch: {}, trialActivated: false };
+
+  const b = userData.builders || {};
+  if (!active && !b.secondTrialStartedAt && activeConstructions < permanentSlots + 1) {
+    return {
+      userPatch: {
+        "builders.secondTrialStartedAt": now,
+        "builders.secondUntil": now + second.trialHours * 3600000,
+      },
+      trialActivated: true,
+    };
+  }
+  throw new functions.https.HttpsError(
+    "failed-precondition",
+    active
+      ? "كل العمّال مشغولين. انتظر لما يخلص بناء"
+      : `العامل مشغول. تكدر تستأجر العامل الثاني بـ${second.rentGemPrice} جوهرة لمدة ${Math.round(second.rentHours / 24)} أيام`
+  );
+}
+
 // ── الجيش (المواصفات 8.3) ────────────────────────────────────────
 function armyCapacity(config, hqLevel) {
   const cap = requireConfig(config.armyCapacity, "armyCapacity");
@@ -186,6 +224,8 @@ function deductionPatch(cost) {
 
 module.exports = {
   getGameCoreConfig,
+  secondBuilderActive,
+  reserveBuilder,
   requireConfig,
   hqUpgradeSpec,
   buildingUpgradeSpec,

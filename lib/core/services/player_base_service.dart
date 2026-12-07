@@ -232,6 +232,16 @@ class PlayerBaseService extends ChangeNotifier {
     }
   }
 
+  /// يستأجر العامل الثاني بالجواهر (المواصفات 17.1).
+  Future<String?> rentSecondBuilder() async {
+    try {
+      await FirebaseFunctions.instance.httpsCallable('rentSecondBuilder').call();
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return e.message ?? 'تعذّر الإيجار';
+    }
+  }
+
   /// يفحص كل نصف ثانية إن اكتملت مدة الترقية الجارية، وينادي completeHqUpgrade
   /// تلقائياً — نفس فكرة الاستلام التلقائي للعربات بـResourceService.
   void _manageHqUpgradeCompletionTimer() {
