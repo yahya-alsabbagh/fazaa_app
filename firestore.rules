@@ -111,6 +111,8 @@ service cloud.firestore {
     // Layer A (القاعدة الرئيسية) — one free {lat,lng} base per player,
     // doc id == owner uid. Registered once, immutable afterward: no
     // update/delete, matching spec 9.2 ("تُسجّل مرة واحدة فقط").
+    // hqLevel وbuildings والترقيات الجارية يكتبها السيرفر وحده
+    // (base.js وbuildings.js عبر Admin SDK).
     // Read is open to any signed-in user so the map can render every
     // other player's base marker.
     match /playerBases/{uid} {
@@ -119,6 +121,14 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.ownerId == uid;
       allow update, delete: if false;
+    }
+
+    // ── armies/{uid} ───────────────────────────────────────────────
+    // الجيش وطوابير التدريب — يقرأها صاحبها فقط (ما أحد يشوف قوات غيره).
+    // الكتابة عبر trainUnits فقط (functions/army.js).
+    match /armies/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
     }
 
     // ── حقول الموارد: لا مجموعة Firestore لها إطلاقاً ──────────────

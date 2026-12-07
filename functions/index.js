@@ -32,3 +32,9 @@ Object.assign(exports, require("./resources"));
 
 // Layer A — ترقية مركز القيادة بالموارد. راجع base.js
 Object.assign(exports, require("./base"));
+
+// المباني العامة (الثكنة وما بعدها) — كل مبنى سطر بالإعدادات. راجع buildings.js
+Object.assign(exports, require("./buildings"));
+
+// تدريب القوات. راجع army.js
+Object.assign(exports, require("./army"));

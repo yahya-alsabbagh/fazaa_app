@@ -26,6 +26,7 @@ import '../../core/utils/resource_field_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
+import '../base/my_base_sheet.dart';
 
 
 class MainMapScreen extends StatefulWidget {
@@ -808,26 +809,6 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     );
   }
 
-  void _showBaseUpgradeSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => _BaseUpgradeSheet(
-        onUpgrade: () async {
-          Navigator.pop(sheetContext);
-          final error = await context.read<PlayerBaseService>().startHqUpgrade();
-          if (!mounted) return;
-          if (error == null) {
-            _showSnack('بدأت ترقية مركز القيادة!');
-          } else {
-            _showSnack(error, isError: true);
-          }
-        },
-      ),
-    );
-  }
-
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -967,7 +948,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         fillColor: Colors.transparent,
         strokeWidth: 0,
         consumeTapEvents: true,
-        onTap: _showBaseUpgradeSheet,
+        onTap: () => showMyBaseSheet(context),
       ));
     }
 
@@ -1643,90 +1624,6 @@ class _HoldToHarvestButtonState extends State<_HoldToHarvestButton>
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// ورقة ترقية مركز القيادة — تعرض المستوى الحالي، تكلفة/حالة الترقية
-/// التالية، ورصيد اللاعب الحالي (عبر ClanService الموجود أصلاً، بلا أي
-/// مستمع جديد). كل القيم تُراقَب حياً (context.watch) فتتحدّث الورقة فوراً
-/// لو اكتملت ترقية جارية أثناء بقائها مفتوحة.
-class _BaseUpgradeSheet extends StatelessWidget {
-  final VoidCallback onUpgrade;
-
-  const _BaseUpgradeSheet({required this.onUpgrade});
-
-  @override
-  Widget build(BuildContext context) {
-    final baseService = context.watch<PlayerBaseService>();
-    final config = context.watch<ResourceService>().config;
-    final clanService = context.watch<ClanService>();
-
-    final currentLevel = baseService.hqLevel;
-    final upgrade = baseService.hqUpgrade;
-    final cost = config?.hqUpgradeCost[currentLevel + 1];
-    final currentIron = clanService.resources['iron'] ?? 0;
-    final currentGold = clanService.userGold;
-
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.location_city, color: AppTheme.neonCyan, size: 56),
-            const SizedBox(height: 12),
-            Text(
-              'مركز القيادة — مستوى $currentLevel',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppTheme.neonCyan,
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 12),
-            if (upgrade != null)
-              Text(
-                'ترقية جارية إلى مستوى ${upgrade.targetLevel}...',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              )
-            else if (cost == null)
-              Text(
-                'أقصى مستوى متاح حالياً',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              )
-            else ...[
-              Text(
-                'تكلفة الترقية لمستوى ${currentLevel + 1}: ${cost.iron} حديد + ${cost.gold} ذهب',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'رصيدك الحالي: $currentIron حديد + $currentGold ذهب',
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: onUpgrade,
-                  icon: const Icon(Icons.upgrade),
-                  label: const Text('طوّر'),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

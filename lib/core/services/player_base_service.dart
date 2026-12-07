@@ -30,11 +30,42 @@ class OtherPlayerBase {
 /// بلا أي حالة "منتهية" مخزَّنة، مطابقاً لآلية convoys/returnAt).
 class HqUpgradeState {
   final int targetLevel;
+  final DateTime startedAt;
   final DateTime completeAt;
 
-  const HqUpgradeState({required this.targetLevel, required this.completeAt});
+  const HqUpgradeState({required this.targetLevel, required this.startedAt, required this.completeAt});
 
   bool get isReady => DateTime.now().isAfter(completeAt);
+}
+
+/// بناء/ترقية جارية لمبنى عام (`buildingUpgrades.<id>`). تقييم كسول مثل
+/// [HqUpgradeState]: بعد [completeAt] يُعتبر المبنى بمستواه الجديد فوراً،
+/// والسيرفر يثبّته عند أول عملية بناء لاحقة (functions/game_rules.js).
+class BuildingUpgradeState {
+  final int targetLevel;
+  final DateTime startedAt;
+  final DateTime completeAt;
+
+  const BuildingUpgradeState({
+    required this.targetLevel,
+    required this.startedAt,
+    required this.completeAt,
+  });
+
+  bool get isReady => !DateTime.now().isBefore(completeAt);
+
+  static BuildingUpgradeState? fromMap(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    final target = (m?['targetLevel'] as num?)?.toInt();
+    final started = (m?['startedAt'] as num?)?.toInt();
+    final complete = (m?['completeAt'] as num?)?.toInt();
+    if (target == null || started == null || complete == null) return null;
+    return BuildingUpgradeState(
+      targetLevel: target,
+      startedAt: DateTime.fromMillisecondsSinceEpoch(started),
+      completeAt: DateTime.fromMillisecondsSinceEpoch(complete),
+    );
+  }
 }
 
 /// Manages the player's single main base (Layer A — القاعدة الرئيسية).
@@ -48,6 +79,8 @@ class PlayerBaseService extends ChangeNotifier {
   LatLng? _myBase;
   int _hqLevel = 1;
   HqUpgradeState? _hqUpgrade;
+  Map<String, int> _storedBuildingLevels = const {};
+  Map<String, BuildingUpgradeState> _buildingUpgrades = const {};
   final Map<String, OtherPlayerBase> _otherBases = {};
 
   String? _currentUid;
@@ -62,6 +95,24 @@ class PlayerBaseService extends ChangeNotifier {
   HqUpgradeState? get hqUpgrade => _hqUpgrade;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
 
+  /// مستوى المبنى الفعلي الآن (0 = غير مبني)، شاملاً أي ترقية انتهى وقتها.
+  int buildingLevel(String id) {
+    final upgrade = _buildingUpgrades[id];
+    if (upgrade != null && upgrade.isReady) return upgrade.targetLevel;
+    return _storedBuildingLevels[id] ?? 0;
+  }
+
+  /// الترقية الجارية للمبنى، أو null لو ماكو (أو انتهى وقتها).
+  BuildingUpgradeState? buildingUpgrade(String id) {
+    final upgrade = _buildingUpgrades[id];
+    return upgrade == null || upgrade.isReady ? null : upgrade;
+  }
+
+  /// عدد عمليات البناء الجارية الآن (مركز القيادة + المباني) — تقارَن بـbuildQueueSlots.
+  int get activeConstructions =>
+      _buildingUpgrades.values.where((u) => !u.isReady).length +
+      (_hqUpgrade != null && !_hqUpgrade!.isReady ? 1 : 0);
+
   void init() {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       _basesSub?.cancel();
@@ -72,6 +123,8 @@ class PlayerBaseService extends ChangeNotifier {
       _myBase = null;
       _hqLevel = 1;
       _hqUpgrade = null;
+      _storedBuildingLevels = const {};
+      _buildingUpgrades = const {};
       _isLoaded = false;
 
       if (user == null) {
@@ -95,6 +148,8 @@ class PlayerBaseService extends ChangeNotifier {
       LatLng? mine;
       var hqLevel = 1;
       HqUpgradeState? hqUpgrade;
+      final buildingLevels = <String, int>{};
+      final buildingUpgrades = <String, BuildingUpgradeState>{};
 
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -109,14 +164,26 @@ class PlayerBaseService extends ChangeNotifier {
           final upgradeRaw = (data['hqUpgrade'] as Map?)?.cast<String, dynamic>();
           if (upgradeRaw != null) {
             final completeAtMs = (upgradeRaw['completeAt'] as num?)?.toInt();
+            final startedAtMs = (upgradeRaw['startedAt'] as num?)?.toInt();
             final targetLevel = (upgradeRaw['targetLevel'] as num?)?.toInt();
             if (completeAtMs != null && targetLevel != null) {
               hqUpgrade = HqUpgradeState(
                 targetLevel: targetLevel,
+                startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs ?? completeAtMs),
                 completeAt: DateTime.fromMillisecondsSinceEpoch(completeAtMs),
               );
             }
           }
+          final buildingsRaw = (data['buildings'] as Map?)?.cast<String, dynamic>() ?? {};
+          buildingsRaw.forEach((id, value) {
+            final level = ((value as Map?)?['level'] as num?)?.toInt();
+            if (level != null) buildingLevels[id] = level;
+          });
+          final upgradesRaw = (data['buildingUpgrades'] as Map?)?.cast<String, dynamic>() ?? {};
+          upgradesRaw.forEach((id, value) {
+            final upgrade = BuildingUpgradeState.fromMap(value);
+            if (upgrade != null) buildingUpgrades[id] = upgrade;
+          });
         } else {
           _otherBases[doc.id] = OtherPlayerBase(
             ownerId: doc.id,
@@ -130,6 +197,8 @@ class PlayerBaseService extends ChangeNotifier {
       _myBase = mine;
       _hqLevel = hqLevel;
       _hqUpgrade = hqUpgrade;
+      _storedBuildingLevels = buildingLevels;
+      _buildingUpgrades = buildingUpgrades;
       _manageHqUpgradeCompletionTimer();
       _isLoaded = true;
       notifyListeners();
@@ -148,6 +217,18 @@ class PlayerBaseService extends ChangeNotifier {
       return null;
     } on FirebaseFunctionsException catch (e) {
       return e.message ?? 'تعذّر بدء الترقية';
+    }
+  }
+
+  /// يبني المبنى أو يرقّيه للمستوى التالي. يرجع null بالنجاح أو رسالة الخطأ.
+  Future<String?> startBuildingUpgrade(String buildingId) async {
+    try {
+      await FirebaseFunctions.instance
+          .httpsCallable('startBuildingUpgrade')
+          .call({'buildingId': buildingId});
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return e.message ?? 'تعذّر بدء البناء';
     }
   }
 
