@@ -55,15 +55,28 @@ class _BarracksSheetState extends State<BarracksSheet> {
     super.dispose();
   }
 
-  Future<void> _train(UnitDef unit, int count) async {
-    setState(() => _busy = true);
-    final error = await context.read<ArmyService>().train(unit.id, count);
+  /// الدفعة تبين بالطابور ورسالة النجاح تطلع فوراً؛ لو السيرفر رفض، تختفي
+  /// وتطلع رسالة الخطأ.
+  Future<void> _train(UnitDef unit, int count, int buildingLevel) async {
+    setState(() {
+      _busy = true;
+      _messageIsError = false;
+      _message = 'بدأ تدريب $count ${unit.displayName}';
+      _counts[unit.id] = 1;
+    });
+    final error = await context.read<ArmyService>().train(
+          unit.id,
+          count,
+          buildingId: widget.building.id,
+          secondsPerUnit: widget.building.trainSecondsAt(unit.trainSeconds, buildingLevel),
+        );
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _messageIsError = error != null;
-      _message = error ?? 'بدأ تدريب $count ${unit.displayName}';
-      if (error == null) _counts[unit.id] = 1;
+      if (error != null) {
+        _messageIsError = true;
+        _message = error;
+      }
     });
   }
 
@@ -295,7 +308,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
                 ),
                 const Spacer(),
                 ElevatedButton(
-                  onPressed: _busy || maxCount < 1 ? null : () => _train(unit, count),
+                  onPressed: _busy || maxCount < 1 ? null : () => _train(unit, count, buildingLevel),
                   child: _busy
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : Text(maxCount < 1 ? (fits < 1 ? 'السعة ممتلئة' : 'الموارد ما تكفي') : 'درّب'),

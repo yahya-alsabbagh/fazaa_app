@@ -4,6 +4,7 @@
 // راجع docs/buildings_army.md.
 
 const functions = require("firebase-functions");
+const { gameCall } = require("./region");
 const admin = require("firebase-admin");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
 const {
@@ -16,7 +17,7 @@ const {
 } = require("./game_rules");
 
 // ── startHqUpgrade ───────────────────────────────────────────────
-exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
+exports.startHqUpgrade = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }
@@ -72,7 +73,7 @@ exports.startHqUpgrade = functions.https.onCall(async (data, context) => {
 // تقييم كسول — بلا أي cron، نفس فكرة collectConvoy: الجاهزية تُحسب عند
 // الاستدعاء (`now >= completeAt`)، لا تُخزَّن كحالة منفصلة. أي عملية بناء
 // لاحقة تثبّت الترقية المنتهية أيضاً (settleBase)، فهذا الاستدعاء للعرض الفوري.
-exports.completeHqUpgrade = functions.https.onCall(async (data, context) => {
+exports.completeHqUpgrade = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }

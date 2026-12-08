@@ -17,6 +17,7 @@ import 'core/services/inbox_service.dart';
 import 'core/services/account_service.dart';
 import 'core/services/army_service.dart';
 import 'features/auth/login_screen.dart';
+import 'core/services/cloud_functions.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
 
@@ -77,6 +78,9 @@ Future<void> main() async {
       ),
     );
   }
+
+  // دوال اللعب تبقى شغالة وقت ما اللعبة مفتوحة، فالضغطات ما تنتظر تشغيلها.
+  FunctionsWarmer().start();
 
   runApp(
     // 4. MultiProvider — root of the dependency tree

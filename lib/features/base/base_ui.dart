@@ -13,9 +13,11 @@ int balanceOf(ClanService clan, String resource) =>
 
 bool canAfford(ClanService clan, Cost cost) => cost.entries.every((e) => balanceOf(clan, e.key) >= e.value);
 
-/// "1س 05د" / "4د 30ث" / "25ث".
+/// "21ي 2س" / "1س 05د" / "4د 30ث" / "25ث".
 String formatDuration(Duration d) {
   if (d.isNegative) d = Duration.zero;
+  final days = d.inDays;
+  if (days > 0) return '$daysي ${d.inHours % 24}س';
   final h = d.inHours;
   final m = d.inMinutes % 60;
   final s = d.inSeconds % 60;

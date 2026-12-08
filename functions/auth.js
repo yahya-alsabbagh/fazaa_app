@@ -12,6 +12,7 @@
 // فقط (لا قاعدة Firestore تسمح للعميل بقراءتها أو كتابتها).
 
 const functions = require("firebase-functions");
+const { call, httpRequest } = require("./region");
 const admin = require("firebase-admin");
 const axios = require("axios");
 const crypto = require("crypto");
@@ -89,9 +90,9 @@ async function getOtpConfig() {
   return config;
 }
 
-exports.requestPhoneOtp = functions
-  .runWith({ secrets: [WHATSAPP_GATEWAY_SECRET, OTP_HASH_PEPPER_SECRET] })
-  .https.onCall(async (data, context) => {
+exports.requestPhoneOtp = call(
+  { secrets: [WHATSAPP_GATEWAY_SECRET, OTP_HASH_PEPPER_SECRET] },
+  async (data, context) => {
     const phone = normalizeIraqiMobile(data && data.phone);
     if (!phone) {
       throw new functions.https.HttpsError(
@@ -220,9 +221,9 @@ async function upgradableGuestUid(context) {
   return guest.uid;
 }
 
-exports.verifyPhoneOtp = functions
-  .runWith({ secrets: [OTP_HASH_PEPPER_SECRET] })
-  .https.onCall(async (data, context) => {
+exports.verifyPhoneOtp = call(
+  { secrets: [OTP_HASH_PEPPER_SECRET] },
+  async (data, context) => {
     const phone = normalizeIraqiMobile(data && data.phone);
     const code = typeof (data && data.code) === "string" ? data.code.trim() : "";
     const password = data && data.password;
@@ -336,7 +337,7 @@ async function throttle(collectionName, key, minIntervalMs) {
 // تدفق الدخول يسأل: هل لهذا الرقم حساب موثَّق؟ (حماية تعداد البريد بـ
 // Firebase تدمج "مستخدم غير موجود" و"رمز سري خاطئ" بخطأ واحد.) حساب بلا
 // علامة phoneVerified يُعامل كغير موجود، فيمر صاحبه على التحقق من جديد.
-exports.checkUserExists = functions.https.onRequest((req, res) => {
+exports.checkUserExists = httpRequest((req, res) => {
   cors(req, res, async () => {
     if (req.method !== "POST") {
       return res.status(405).send("Method Not Allowed");

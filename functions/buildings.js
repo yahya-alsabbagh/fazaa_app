@@ -3,6 +3,7 @@
 // مركز القيادة له مساره الخاص بـbase.js. راجع docs/buildings_army.md.
 
 const functions = require("firebase-functions");
+const { gameCall } = require("./region");
 const admin = require("firebase-admin");
 const {
   getGameCoreConfig,
@@ -17,7 +18,7 @@ const {
 
 // ── startBuildingUpgrade ─────────────────────────────────────────
 // يبني المبنى (المستوى 1) أو يرقّيه للمستوى التالي.
-exports.startBuildingUpgrade = functions.https.onCall(async (data, context) => {
+exports.startBuildingUpgrade = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }
@@ -87,7 +88,7 @@ exports.startBuildingUpgrade = functions.https.onCall(async (data, context) => {
 // إيجار العامل الثاني بالجواهر (المواصفات 17.1). لو العامل فعّال، المدة
 // تنضاف على نهايته الحالية. الشراء الدائم يجي من عرض بفلوس حقيقية، وتمنحه
 // الإدارة (`builders.secondPermanent`).
-exports.rentSecondBuilder = functions.https.onCall(async (data, context) => {
+exports.rentSecondBuilder = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }

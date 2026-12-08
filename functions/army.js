@@ -6,6 +6,7 @@
 // وتُثبَّت عند أي عملية لاحقة على الجيش. راجع docs/buildings_army.md.
 
 const functions = require("firebase-functions");
+const { gameCall } = require("./region");
 const admin = require("firebase-admin");
 const {
   getGameCoreConfig,
@@ -20,7 +21,7 @@ const {
 } = require("./game_rules");
 
 // ── trainUnits ───────────────────────────────────────────────────
-exports.trainUnits = functions.https.onCall(async (data, context) => {
+exports.trainUnits = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/services/cloud_functions.dart';
 
 /// خطوات نافذة الدخول.
 enum _AuthStep { credentials, otp }
@@ -155,7 +156,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
   Future<void> _handleInvalidCredential(String phone, String email) async {
     try {
       final response = await http.post(
-        Uri.parse('https://us-central1-fazaa-sspiq-433f2.cloudfunctions.net/checkUserExists'),
+        functionUrl('checkUserExists'),
         headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
         body: jsonEncode({'email': email}),
       );
@@ -189,7 +190,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
   // ── طلب رمز واتساب من السيرفر ────────────────────────────────────
   Future<void> _requestOtp(String phone, _OtpPurpose purpose) async {
     try {
-      final result = await FirebaseFunctions.instance
+      final result = await gameFunctions
           .httpsCallable('requestPhoneOtp')
           .call({'phone': phone});
       final data = Map<String, dynamic>.from(result.data as Map);
@@ -254,7 +255,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
 
     _setLoading();
     try {
-      final result = await FirebaseFunctions.instance
+      final result = await gameFunctions
           .httpsCallable('verifyPhoneOtp')
           .call({'phone': phone, 'code': code, 'password': password});
       final token = (result.data as Map)['token'] as String;

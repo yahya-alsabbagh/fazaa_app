@@ -4,6 +4,7 @@
 // config/game_core_config، لا رقم واحد مكتوب هنا مباشرة.
 
 const functions = require("firebase-functions");
+const { gameCall } = require("./region");
 const admin = require("firebase-admin");
 const h3 = require("h3-js");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
@@ -101,7 +102,7 @@ function computeHarvestQuantity(config, resourceType, playerLevel, isWithinHomel
 }
 
 // ── sendConvoy ───────────────────────────────────────────────────
-exports.sendConvoy = functions.https.onCall(async (data, context) => {
+exports.sendConvoy = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }
@@ -218,7 +219,7 @@ exports.sendConvoy = functions.https.onCall(async (data, context) => {
 });
 
 // ── collectConvoy ─────────────────────────────────────────────────
-exports.collectConvoy = functions.https.onCall(async (data, context) => {
+exports.collectConvoy = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }
@@ -293,7 +294,7 @@ exports.collectConvoy = functions.https.onCall(async (data, context) => {
 });
 
 // ── harvestResource (الحضور الفعلي) ─────────────────────────────
-exports.harvestResource = functions.https.onCall(async (data, context) => {
+exports.harvestResource = gameCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
   }

@@ -66,12 +66,17 @@ function buildingGrowth(config, def) {
   };
 }
 
+// الوقت من جدول المستويات لو موجود (`timeTableMinutes.level<n>` بالمبنى نفسه،
+// وإلا بـ`buildingGrowth`)، وإلا من المعادلة. الجدول العام هو أوقات المباني
+// العادية، والمبنى يكدر يحط جدوله الخاص.
 function buildingUpgradeSpec(config, def, targetLevel) {
   const growth = buildingGrowth(config, def);
   const steps = targetLevel - 1;
+  const key = `level${targetLevel}`;
+  const tableMinutes = def.timeTableMinutes?.[key] ?? config.buildingGrowth?.timeTableMinutes?.[key];
   return {
     cost: scaleCost(def.baseCost, growth.costGrowth, steps),
-    minutes: scaleMinutes(def.baseTimeMinutes, growth.timeGrowth, steps),
+    minutes: tableMinutes ?? scaleMinutes(def.baseTimeMinutes, growth.timeGrowth, steps),
     maxLevel: growth.maxLevel,
   };
 }
