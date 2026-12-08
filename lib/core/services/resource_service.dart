@@ -21,13 +21,19 @@ class ResourceService extends ChangeNotifier {
   List<ConvoyModel> _myConvoys = [];
   GameConfigModel? _config;
 
-  List<ConvoyModel> get myConvoys => _myConvoys;
+  // عربات تبين فوراً لحظة الإرسال (بنفس معادلة السيرفر للوقت)، لحد ما توصل
+  // العربة الحقيقية من قاعدة البيانات أو يرفض السيرفر الطلب.
+  final List<ConvoyModel> _pendingConvoys = [];
+
+  List<ConvoyModel> get myConvoys =>
+      _pendingConvoys.isEmpty ? _myConvoys : [..._myConvoys, ..._pendingConvoys];
   GameConfigModel? get config => _config;
 
   void init() {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       _convoysSub?.cancel();
       _myConvoys = [];
+      _pendingConvoys.clear();
 
       if (user == null) {
         notifyListeners();
@@ -66,22 +72,57 @@ class ResourceService extends ChangeNotifier {
         .snapshots()
         .listen((snap) {
       _myConvoys = snap.docs.map(ConvoyModel.fromDoc).toList();
+      _pendingConvoys.removeWhere((p) => _myConvoys.any((c) => c.isEnRoute && c.fieldId == p.fieldId));
       notifyListeners();
     }, onError: (e) => debugPrint('[ResourceService] convoys listen error: $e'));
   }
 
   /// عربات نشطة حالياً (لعرض "X/2 بالطريق" بالواجهة والتحقق المحلي السريع
   /// قبل محاولة الإرسال — السيرفر هو المرجع النهائي دائماً).
-  int get activeConvoyCount => _myConvoys.where((c) => c.isEnRoute).length;
+  int get activeConvoyCount => myConvoys.where((c) => c.isEnRoute).length;
 
   /// يرسل عربة جمع لحقل مورد. يرجع null عند النجاح، أو رسالة خطأ بالعربي.
-  Future<String?> sendConvoy(String fieldId) async {
+  /// [straightKm] = المسافة المستقيمة من القاعدة للحقل: لو انطت، العربة تبين
+  /// على الخريطة فوراً بوقتها المتوقع بدون انتظار السيرفر.
+  Future<String?> sendConvoy(String fieldId, {String? resourceType, double? straightKm}) async {
+    ConvoyModel? pending;
+    final speed = _config?.convoySpeedKmh;
+    final circuity = _config?.convoyCircuityFactor;
+    if (straightKm != null && speed != null && speed > 0 && circuity != null) {
+      final distanceKm = straightKm * circuity;
+      final oneWay = Duration(milliseconds: (distanceKm / speed * 3600000).round());
+      final now = DateTime.now();
+      pending = ConvoyModel(
+        id: 'pending_$fieldId',
+        fieldId: fieldId,
+        resourceType: resourceType ?? 'iron',
+        distanceKm: distanceKm,
+        departAt: now,
+        arriveAtFieldAt: now.add(oneWay),
+        returnAt: now.add(oneWay * 2),
+        status: 'enRoute',
+      );
+      _pendingConvoys.add(pending);
+      notifyListeners();
+    }
+    String? error;
     try {
       await FirebaseFunctions.instance.httpsCallable('sendConvoy').call({'fieldId': fieldId});
-      return null;
     } on FirebaseFunctionsException catch (e) {
-      return _arabicMessageFor(e);
+      error = _arabicMessageFor(e);
+    } catch (_) {
+      error = 'تعذّر الاتصال بالسيرفر';
     }
+    if (pending != null) {
+      final p = pending;
+      void drop() {
+        if (_pendingConvoys.remove(p)) notifyListeners();
+      }
+
+      // رفض: تختفي هسه. قبول: تنتظر العربة الحقيقية، وكاحتياط تنشال بعد 10 ثواني.
+      error != null ? drop() : Future<void>.delayed(const Duration(seconds: 10), drop);
+    }
+    return error;
   }
 
   /// حصاد بالحضور الفعلي — يرسل موقع اللاعب الحالي مع الطلب، والسيرفر وحده
