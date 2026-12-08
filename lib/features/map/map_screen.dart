@@ -787,7 +787,16 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
             return;
           }
           Navigator.pop(sheetContext);
-          final error = await resourceService.sendConvoy(field.id);
+          // المسافة للعرض الفوري: العربة تبين وتمشي هسه، والسيرفر يأكد.
+          final base = context.read<PlayerBaseService>().myBase;
+          final fieldPos = _fieldCenter(field.id);
+          final straightKm = base == null
+              ? null
+              : geo.Geolocator.distanceBetween(
+                      base.latitude, base.longitude, fieldPos.latitude, fieldPos.longitude) /
+                  1000;
+          final error =
+              await resourceService.sendConvoy(field.id, resourceType: field.resourceType, straightKm: straightKm);
           if (!mounted) return;
           if (error == null) {
             _showSnack('انطلقت العربة! ستصلك المكافأة تلقائياً عند عودتها');

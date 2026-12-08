@@ -83,6 +83,12 @@ class PlayerBaseService extends ChangeNotifier {
   Map<String, BuildingUpgradeState> _buildingUpgrades = const {};
   final Map<String, OtherPlayerBase> _otherBases = {};
 
+  // عرض فوري: أول ما يضغط اللاعب "ابنِ/طوّر" تبين الترقية بوقتها المتوقع،
+  // بدون انتظار السيرفر. تنشال لما توصل الترقية الحقيقية من قاعدة البيانات،
+  // أو لما يرفض السيرفر الطلب (فترجع الواجهة لحالتها).
+  HqUpgradeState? _pendingHq;
+  final Map<String, BuildingUpgradeState> _pendingBuildings = {};
+
   String? _currentUid;
   StreamSubscription<QuerySnapshot>? _basesSub;
   Timer? _hqUpgradeCompletionTimer;
@@ -92,26 +98,29 @@ class PlayerBaseService extends ChangeNotifier {
   bool get hasBase => _hasBase;
   LatLng? get myBase => _myBase;
   int get hqLevel => _hqLevel;
-  HqUpgradeState? get hqUpgrade => _hqUpgrade;
+  HqUpgradeState? get hqUpgrade => _hqUpgrade ?? _pendingHq;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
 
   /// مستوى المبنى الفعلي الآن (0 = غير مبني)، شاملاً أي ترقية انتهى وقتها.
   int buildingLevel(String id) {
-    final upgrade = _buildingUpgrades[id];
+    final upgrade = _buildingUpgrades[id] ?? _pendingBuildings[id];
     if (upgrade != null && upgrade.isReady) return upgrade.targetLevel;
     return _storedBuildingLevels[id] ?? 0;
   }
 
   /// الترقية الجارية للمبنى، أو null لو ماكو (أو انتهى وقتها).
   BuildingUpgradeState? buildingUpgrade(String id) {
-    final upgrade = _buildingUpgrades[id];
+    final upgrade = _buildingUpgrades[id] ?? _pendingBuildings[id];
     return upgrade == null || upgrade.isReady ? null : upgrade;
   }
 
   /// عدد عمليات البناء الجارية الآن (مركز القيادة + المباني) — تقارَن بـbuildQueueSlots.
-  int get activeConstructions =>
-      _buildingUpgrades.values.where((u) => !u.isReady).length +
-      (_hqUpgrade != null && !_hqUpgrade!.isReady ? 1 : 0);
+  int get activeConstructions {
+    final ids = {..._buildingUpgrades.keys, ..._pendingBuildings.keys};
+    final buildings = ids.where((id) => buildingUpgrade(id) != null).length;
+    final hq = hqUpgrade;
+    return buildings + (hq != null && !hq.isReady ? 1 : 0);
+  }
 
   void init() {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
@@ -125,6 +134,8 @@ class PlayerBaseService extends ChangeNotifier {
       _hqUpgrade = null;
       _storedBuildingLevels = const {};
       _buildingUpgrades = const {};
+      _pendingHq = null;
+      _pendingBuildings.clear();
       _isLoaded = false;
 
       if (user == null) {
@@ -199,6 +210,11 @@ class PlayerBaseService extends ChangeNotifier {
       _hqUpgrade = hqUpgrade;
       _storedBuildingLevels = buildingLevels;
       _buildingUpgrades = buildingUpgrades;
+      // الترقية الحقيقية وصلت (أو المستوى صار فوك الهدف): العرض الفوري خلص دوره.
+      final pendingHq = _pendingHq;
+      if (pendingHq != null && (hqUpgrade != null || hqLevel >= pendingHq.targetLevel)) _pendingHq = null;
+      _pendingBuildings.removeWhere((id, p) =>
+          buildingUpgrades.containsKey(id) || (buildingLevels[id] ?? 0) >= p.targetLevel);
       _manageHqUpgradeCompletionTimer();
       _isLoaded = true;
       notifyListeners();
@@ -211,24 +227,65 @@ class PlayerBaseService extends ChangeNotifier {
 
   /// يبدأ ترقية مركز القيادة للمستوى التالي. يرجع null بالنجاح، أو رسالة
   /// خطأ بالعربي (رصيد غير كافٍ، ترقية جارية بالفعل، أقصى مستوى...).
-  Future<String?> startHqUpgrade() async {
-    try {
-      await FirebaseFunctions.instance.httpsCallable('startHqUpgrade').call();
-      return null;
-    } on FirebaseFunctionsException catch (e) {
-      return e.message ?? 'تعذّر بدء الترقية';
+  /// [expected] = المدة المحسوبة بالعميل، للعرض الفوري لحد ما يرد السيرفر.
+  Future<String?> startHqUpgrade({Duration? expected}) async {
+    HqUpgradeState? pending;
+    if (expected != null) {
+      final now = DateTime.now();
+      pending = _pendingHq = HqUpgradeState(targetLevel: _hqLevel + 1, startedAt: now, completeAt: now.add(expected));
+      notifyListeners();
     }
+    final error = await _call('startHqUpgrade', null, 'تعذّر بدء الترقية');
+    _settlePending(error, () {
+      if (identical(_pendingHq, pending)) _pendingHq = null;
+    });
+    return error;
   }
 
   /// يبني المبنى أو يرقّيه للمستوى التالي. يرجع null بالنجاح أو رسالة الخطأ.
-  Future<String?> startBuildingUpgrade(String buildingId) async {
+  /// [expected] = المدة المحسوبة بالعميل، للعرض الفوري لحد ما يرد السيرفر.
+  Future<String?> startBuildingUpgrade(String buildingId, {Duration? expected}) async {
+    BuildingUpgradeState? pending;
+    if (expected != null) {
+      final now = DateTime.now();
+      pending = _pendingBuildings[buildingId] = BuildingUpgradeState(
+        targetLevel: buildingLevel(buildingId) + 1,
+        startedAt: now,
+        completeAt: now.add(expected),
+      );
+      notifyListeners();
+    }
+    final error = await _call('startBuildingUpgrade', {'buildingId': buildingId}, 'تعذّر بدء البناء');
+    _settlePending(error, () {
+      if (identical(_pendingBuildings[buildingId], pending)) _pendingBuildings.remove(buildingId);
+    });
+    return error;
+  }
+
+  Future<String?> _call(String name, Object? data, String fallback) async {
     try {
-      await FirebaseFunctions.instance
-          .httpsCallable('startBuildingUpgrade')
-          .call({'buildingId': buildingId});
+      await FirebaseFunctions.instance.httpsCallable(name).call(data);
       return null;
     } on FirebaseFunctionsException catch (e) {
-      return e.message ?? 'تعذّر بدء البناء';
+      return e.message ?? fallback;
+    } catch (_) {
+      return 'تعذّر الاتصال بالسيرفر';
+    }
+  }
+
+  /// بعد رد السيرفر: لو رفض، العرض الفوري ينشال هسه وترجع الواجهة لحالتها.
+  /// لو قبل، يبقى لحد ما توصل الترقية الحقيقية من قاعدة البيانات (عادة خلال
+  /// لحظات)، وكاحتياط ينشال بعد 10 ثواني.
+  void _settlePending(String? error, void Function() drop) {
+    void apply() {
+      drop();
+      notifyListeners();
+    }
+
+    if (error != null) {
+      apply();
+    } else {
+      Future<void>.delayed(const Duration(seconds: 10), apply);
     }
   }
 

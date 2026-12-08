@@ -19,28 +19,38 @@ void openBaseView(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BaseViewScreen()));
 }
 
-/// أرض القاعدة. نسبة العرض للارتفاع ثابتة، والأماكن تحت محسوبة كنسبة منها.
+/// أرض القاعدة: جزيرة بسور وسط البحر. نسبة العرض للارتفاع ثابتة، والأماكن
+/// تحت محسوبة كنسبة منها. حواف الصورة تذوب بلون البحر [_kSea].
 const _kGroundAsset = 'assets/images/base/base_ground.jpg';
 const double _kGroundAspect = 1536 / 1024;
+const Color _kSea = Color(0xFF033266);
 
-/// مركز القيادة: المضلع بوسط الأرض.
-const Offset _kHqCenter = Offset(0.5, 0.485);
+/// الجزء الظاهر من عرض الرسمة بالموبايل الطولي: الأرض تتكبّر لحد ما المباني
+/// تبين بحجم ينضغط بسهولة، وكل الأماكن تبقى داخل الشاشة، والسور على الجانبين
+/// ينشاف بالسحب.
+const double _kFieldWidthFraction = 0.64;
+
+/// مركز القيادة بوسط الساحة.
+const Offset _kHqCenter = Offset(0.5, 0.47);
 const double _kHqSize = 0.16;
 
 /// أماكن المباني على الأرض (نسبة من العرض والارتفاع). ترتيبها ثابت: مبنى
 /// بـ`baseSlot` ياخذ مكانه، والباقي ياخذون الأماكن الفاضية حسب `order`.
 /// الأماكن مرتبطة بالرسمة نفسها، فتتغير وياها لما تتبدل الأرض.
 const List<Offset> _kBuildingSlots = [
-  Offset(0.32, 0.28),
-  Offset(0.68, 0.28),
-  Offset(0.25, 0.485),
-  Offset(0.75, 0.485),
-  Offset(0.32, 0.69),
-  Offset(0.68, 0.69),
-  Offset(0.5, 0.20),
-  Offset(0.5, 0.77),
+  Offset(0.31, 0.28),
+  Offset(0.69, 0.28),
+  Offset(0.26, 0.49),
+  Offset(0.74, 0.49),
+  Offset(0.31, 0.675),
+  Offset(0.69, 0.675),
+  Offset(0.5, 0.2),
+  Offset(0.5, 0.725),
 ];
-const double _kBuildingSize = 0.105;
+
+/// عرض منطقة المبنى ولوحة اسمه كنسبة من حجم المبنى، حتى الاسم ما ينقص.
+const double _kTileWidthFactor = 1.8;
+const double _kBuildingSize = 0.115;
 
 /// رسومات المباني الاختيارية: `assets/images/buildings/<icon>.png` للمبنى، و
 /// `<icon>_l<n>.png` لشكل يبدي من المستوى n. أي مبنى بلا رسمة يُرسم بالكود.
@@ -144,29 +154,31 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0B1E3D),
+        backgroundColor: _kSea,
         body: Stack(
           children: [
             Positioned.fill(
               child: LayoutBuilder(builder: (context, box) => _ground(box.biggest, base, config)),
             ),
             Positioned(top: 0, left: 0, right: 0, child: _hud(context, base, config, clan)),
+            Positioned(bottom: 0, left: 0, right: 0, child: _bottomBar(context)),
           ],
         ),
       ),
     );
   }
 
-  /// الأرض تغطي الشاشة بالعرض، وبالشاشات الطولية تصغر لحد ما الساحة كلها
-  /// (حوالي 72% من عرض الرسمة) تقريباً تملي العرض، والباقي بلون البحر. تنسحب وتتكبّر،
-  /// وأول مرة تتوسّط على مركز القيادة.
+  /// الأرض تغطي الشاشة. بالموبايل الطولي (الأساس) الساحة الخضراء تملي العرض،
+  /// والسور على الجانبين ينشاف بالسحب، وفوك وجوه بحر. تنسحب وتتكبّر، وأول
+  /// مرة تتوسّط على مركز القيادة.
   Widget _ground(Size view, PlayerBaseService base, GameConfigModel? config) {
-    final width = math.min(math.max(view.width, view.height * _kGroundAspect), view.width / 0.62);
+    final width =
+        math.min(math.max(view.width, view.height * _kGroundAspect), view.width / _kFieldWidthFraction);
     final height = width / _kGroundAspect;
     final canvas = Size(math.max(width, view.width), math.max(height, view.height));
     final ox = (canvas.width - width) / 2;
-    // لوحات الأسماء تصغر ويه الأرض بالشاشات الصغيرة حتى ما تتداخل.
-    final tagScale = (width / 1280).clamp(0.75, 1.0);
+    // لوحات الأسماء تصغر شوية بالموبايل حتى ما تتداخل، وتبقى مقروءة.
+    final tagScale = (width / 600).clamp(0.9, 1.0);
     final oy = (canvas.height - height) / 2;
     if (_centeredFor != view) {
       _centeredFor = view;
@@ -193,9 +205,9 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
         final size = width * _kBuildingSize;
         final center = _kBuildingSlots[slot];
         children.add(Positioned(
-          left: ox + center.dx * width - size / 2,
+          left: ox + center.dx * width - size * _kTileWidthFactor / 2,
           top: oy + center.dy * height - size / 2,
-          width: size,
+          width: size * _kTileWidthFactor,
           child: _BuildingTile(
             def: def,
             size: size,
@@ -212,9 +224,9 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
     final hqSize = width * _kHqSize;
     final hqUpgrade = base.hqUpgrade;
     children.add(Positioned(
-      left: ox + _kHqCenter.dx * width - hqSize / 2,
+      left: ox + _kHqCenter.dx * width - hqSize * 0.75,
       top: oy + _kHqCenter.dy * height - hqSize / 2,
-      width: hqSize,
+      width: hqSize * 1.5,
       child: GestureDetector(
         onTap: () => showMyBaseSheet(context, focus: 'hq'),
         child: Column(
@@ -225,7 +237,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
               height: hqSize,
               child: Image.asset('assets/images/base/base_256.png', fit: BoxFit.contain),
             ),
-            _scaledTag(tagScale, _NameTag(
+            _tagUnder(hqSize, tagScale, _NameTag(
               name: 'مركز القيادة',
               level: base.hqLevel,
               progress: hqUpgrade == null ? null : _progress(hqUpgrade.startedAt, hqUpgrade.completeAt),
@@ -262,11 +274,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
         ),
         child: Row(
           children: [
-            IconButton(
-              tooltip: 'رجوع للخريطة',
-              icon: const Icon(Icons.arrow_forward, color: AppTheme.neonCyan),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
+            const SizedBox(width: 8),
             const Expanded(
               child: Text('قاعدتي',
                   style: TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 18)),
@@ -278,11 +286,49 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
             Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
             const SizedBox(width: 4),
             Text('$busy/$slots', style: const TextStyle(color: Colors.white, fontSize: 13)),
-            IconButton(
-              tooltip: 'كل المباني',
-              icon: const Icon(Icons.list_alt, color: AppTheme.neonCyan),
-              onPressed: () => showMyBaseSheet(context),
+            const SizedBox(width: 10),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// أزرار تحت الشاشة، بمتناول الإبهام بالموبايل.
+  Widget _bottomBar(BuildContext context) {
+    Widget button(IconData icon, String label, VoidCallback onTap) => Expanded(
+          child: Material(
+            color: AppTheme.scaffoldBg.withValues(alpha: 0.9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
             ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, color: AppTheme.neonCyan, size: 22),
+                    const SizedBox(width: 8),
+                    Text(label,
+                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Row(
+          children: [
+            button(Icons.map, 'الخريطة', () => Navigator.of(context).pop()),
+            const SizedBox(width: 10),
+            button(Icons.apartment, 'المباني', () => showMyBaseSheet(context)),
           ],
         ),
       ),
@@ -290,8 +336,11 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
   }
 }
 
-Widget _scaledTag(double scale, Widget tag) =>
-    scale == 1 ? tag : Transform.scale(scale: scale, alignment: Alignment.topCenter, child: tag);
+/// لوحة الاسم تطلع لاصقة بأسفل الرسمة (الرسمة بيها فراغ تحت المنصة).
+Widget _tagUnder(double artSize, double scale, Widget tag) => Transform.translate(
+      offset: Offset(0, -artSize * 0.12),
+      child: scale == 1 ? tag : Transform.scale(scale: scale, alignment: Alignment.topCenter, child: tag),
+    );
 
 double _progress(DateTime startedAt, DateTime completeAt) {
   final total = completeAt.difference(startedAt).inMilliseconds;
@@ -334,6 +383,7 @@ class _BuildingTile extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.translucent,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -344,11 +394,11 @@ class _BuildingTile extends StatelessWidget {
                 ? Image.asset(art, fit: BoxFit.contain)
                 : _PlotGraphic(state: state, icon: buildingIcon(def.icon), size: size),
           ),
-          _scaledTag(tagScale, _NameTag(
+          _tagUnder(size, tagScale, _NameTag(
             name: def.displayName,
             level: level,
             dimmed: locked,
-            note: locked ? 'يفتح بمستوى ${def.unlockHqLevel} للمركز' : (state == _PlotState.empty ? 'ابنِ' : null),
+            note: locked ? 'يفتح بالمركز ${def.unlockHqLevel}' : (state == _PlotState.empty ? 'ابنِ' : null),
             progress: building ? _progress(upgrade!.startedAt, upgrade!.completeAt) : null,
             remaining: upgrade?.completeAt.difference(DateTime.now()),
           )),

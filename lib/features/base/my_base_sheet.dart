@@ -55,8 +55,16 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     super.dispose();
   }
 
-  Future<void> _run(String id, Future<String?> Function() action, String success) async {
-    setState(() => _busyId = id);
+  /// [optimistic]: الواجهة تبيّن النتيجة فوراً (البناء يبدي بوقته المتوقع)،
+  /// ورسالة النجاح تطلع هسه. لو السيرفر رفض، ترجع الحالة وتطلع رسالة الخطأ.
+  Future<void> _run(String id, Future<String?> Function() action, String success, {bool optimistic = false}) async {
+    setState(() {
+      _busyId = id;
+      if (optimistic) {
+        _message = success;
+        _messageIsError = false;
+      }
+    });
     final error = await action();
     if (!mounted) return;
     setState(() {
@@ -278,7 +286,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
           ),
         const SizedBox(height: 10),
         ElevatedButton(
-          onPressed: reason != null || _busyId != null ? null : () => _run(id, onTap, message),
+          onPressed: reason != null || _busyId != null ? null : () => _run(id, onTap, message, optimistic: true),
           child: _busyId == id
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : Text(reason ?? label),
@@ -313,7 +321,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               config: config,
               clan: clan,
               base: base,
-              onTap: () => context.read<PlayerBaseService>().startHqUpgrade(),
+              onTap: () => context.read<PlayerBaseService>().startHqUpgrade(expected: spec.duration),
               success: 'بدأت ترقية مركز القيادة!',
             ),
         ],
@@ -358,7 +366,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
         clan: clan,
         base: base,
         blockedReason: next > base.hqLevel ? 'طوّر مركز القيادة لمستوى $next أولاً' : null,
-        onTap: () => context.read<PlayerBaseService>().startBuildingUpgrade(def.id),
+        onTap: () => context.read<PlayerBaseService>().startBuildingUpgrade(def.id, expected: def.specFor(next).duration),
         success: level == 0 ? 'بدأ بناء ${def.displayName}!' : 'بدأت ترقية ${def.displayName}!',
       );
     }

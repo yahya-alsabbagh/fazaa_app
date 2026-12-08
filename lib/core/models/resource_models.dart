@@ -140,6 +140,11 @@ class GameConfigModel {
   /// الأسماء المعروضة للموارد (المواصفات 0.2).
   final Map<String, String> resourceDisplayName;
 
+  /// سرعة العربة ومعامل التعرّج: نفس معادلة السيرفر لوقت الرحلة، يستخدمها
+  /// العميل حتى تبين العربة فوراً لحظة الإرسال (null = تنتظر رد السيرفر).
+  final double? convoySpeedKmh;
+  final double? convoyCircuityFactor;
+
   String resourceName(String resource) => resourceDisplayName[resource] ?? resource;
 
   const GameConfigModel({
@@ -157,6 +162,8 @@ class GameConfigModel {
     required this.buildQueueSlots,
     required this.secondBuilder,
     required this.resourceDisplayName,
+    this.convoySpeedKmh,
+    this.convoyCircuityFactor,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -181,6 +188,8 @@ class GameConfigModel {
       secondBuilder: SecondBuilderConfig.fromConfig(data),
       resourceDisplayName: ((data['resourceDisplayName'] as Map?)?.cast<String, dynamic>() ?? {})
           .map((k, v) => MapEntry(k, v as String)),
+      convoySpeedKmh: (data['convoySpeedKmh'] as num?)?.toDouble(),
+      convoyCircuityFactor: (data['convoyCircuityFactor'] as num?)?.toDouble(),
     );
   }
 }
