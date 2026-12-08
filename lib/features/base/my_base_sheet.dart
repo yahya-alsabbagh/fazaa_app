@@ -12,13 +12,15 @@ import '../../core/theme/app_theme.dart';
 import 'barracks_sheet.dart';
 import 'base_ui.dart';
 
-/// يفتح ورقة "قاعدتي": مركز القيادة + كل المباني المعرّفة بالإعدادات.
-void showMyBaseSheet(BuildContext context) {
+/// يفتح ورقة "قاعدتي". بدون [focus]: مركز القيادة + كل المباني المعرّفة
+/// بالإعدادات. مع [focus] (`'hq'` أو معرّف مبنى): بطاقة هذا المبنى بس، وهي
+/// اللي تنفتح بالضغط على المبنى بشاشة القاعدة.
+void showMyBaseSheet(BuildContext context, {String? focus}) {
   showModalBottomSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => const MyBaseSheet(),
+    builder: (_) => MyBaseSheet(focus: focus),
   );
 }
 
@@ -26,7 +28,8 @@ void showMyBaseSheet(BuildContext context) {
 /// فمبنى جديد بالإعدادات يظهر هنا تلقائياً. مؤقت كل ثانية (وهي مفتوحة فقط)
 /// يحدّث العدادات ويُظهر اكتمال البناء الكسول فوراً.
 class MyBaseSheet extends StatefulWidget {
-  const MyBaseSheet({super.key});
+  final String? focus;
+  const MyBaseSheet({super.key, this.focus});
 
   @override
   State<MyBaseSheet> createState() => _MyBaseSheetState();
@@ -83,16 +86,33 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                   _header(context, base, config, clan),
                   const SizedBox(height: 14),
                   if (_message != null) SheetMessage(text: _message!, isError: _messageIsError),
-                  _buildersCard(base, config, clan),
-                  _hqCard(base, config, clan),
-                  const SizedBox(height: 6),
-                  const Text('المباني', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
-                  const SizedBox(height: 8),
-                  for (final def in config.buildings) _buildingCard(def, base, config, clan),
+                  ..._cards(base, config, clan),
                 ],
               ),
             ),
     );
+  }
+
+  List<Widget> _cards(PlayerBaseService base, GameConfigModel config, ClanService clan) {
+    final focus = widget.focus;
+    if (focus == null) {
+      return [
+        _buildersCard(base, config, clan),
+        _hqCard(base, config, clan),
+        const SizedBox(height: 6),
+        const Text('المباني', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
+        const SizedBox(height: 8),
+        for (final def in config.buildings) _buildingCard(def, base, config, clan),
+      ];
+    }
+    // ورقة مبنى واحد: بطاقة العمّال تظهر بس لما يكونون كلهم مشغولين.
+    final workersFull = base.activeConstructions >= _slotsNow(config, clan);
+    final def = config.buildings.where((d) => d.id == focus).firstOrNull;
+    return [
+      if (workersFull) _buildersCard(base, config, clan),
+      if (focus == 'hq') _hqCard(base, config, clan),
+      if (def != null) _buildingCard(def, base, config, clan),
+    ];
   }
 
   /// العمّال المتاحين الآن: الدائمين + العامل الثاني لو فعّال.

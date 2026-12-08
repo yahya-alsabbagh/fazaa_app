@@ -26,7 +26,7 @@ import '../../core/utils/resource_field_generator.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
-import '../base/my_base_sheet.dart';
+import '../base/base_view_screen.dart';
 
 
 class MainMapScreen extends StatefulWidget {
@@ -948,7 +948,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         fillColor: Colors.transparent,
         strokeWidth: 0,
         consumeTapEvents: true,
-        onTap: () => showMyBaseSheet(context),
+        onTap: () => openBaseView(context),
       ));
     }
 
