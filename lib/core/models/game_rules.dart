@@ -101,6 +101,10 @@ class BuildingDef {
   /// رقم مكان المبنى بشاشة القاعدة (`baseSlot`). بدونه يأخذ أول مكان فاضي حسب `order`.
   final int? baseSlot;
 
+  /// دقائق كل مستوى من الجدول (`timeTableMinutes.level<n>` بالمبنى، وإلا
+  /// بـ`buildingGrowth`). المستوى اللي ما بالجدول ياخذ المعادلة.
+  final Map<int, double> timeTable;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -115,6 +119,7 @@ class BuildingDef {
     required this.maxLevel,
     required this.trainingSpeedBonusPerLevel,
     this.baseSlot,
+    this.timeTable = const {},
   });
 
   /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
@@ -126,7 +131,7 @@ class BuildingDef {
   /// المستوى 1 = البناء نفسه بالكلفة الأساسية.
   UpgradeSpec specFor(int targetLevel) => UpgradeSpec(
         _scaleCost(baseCost, costGrowth, targetLevel - 1),
-        _scaleMinutes(baseTimeMinutes, timeGrowth, targetLevel - 1),
+        timeTable[targetLevel] ?? _scaleMinutes(baseTimeMinutes, timeGrowth, targetLevel - 1),
       );
 
   /// يقرأ كل المباني المفعّلة مرتبة حسب `order`. مبنى ناقص الحقول يُتجاهل
@@ -136,6 +141,7 @@ class BuildingDef {
     final raw = (data['buildings'] as Map?)?.cast<String, dynamic>();
     if (growth == null || raw == null) return const [];
     final globalMax = (growth['maxLevel'] as num).toInt();
+    final globalTable = _parseTimeTable(growth['timeTableMinutes']);
     final defs = <BuildingDef>[];
     raw.forEach((id, value) {
       final d = (value as Map?)?.cast<String, dynamic>();
@@ -157,11 +163,22 @@ class BuildingDef {
         maxLevel: math.min(((d['maxLevel'] ?? globalMax) as num).toInt(), globalMax),
         trainingSpeedBonusPerLevel: (d['trainingSpeedBonusPerLevel'] as num?)?.toDouble() ?? 0,
         baseSlot: (d['baseSlot'] as num?)?.toInt(),
+        timeTable: {...globalTable, ..._parseTimeTable(d['timeTableMinutes'])},
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
     return defs;
   }
+}
+
+/// `{level<n>: دقائق}` → `{n: دقائق}`، نفس مفاتيح السيرفر.
+Map<int, double> _parseTimeTable(Object? raw) {
+  final table = <int, double>{};
+  ((raw as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {
+    final level = int.tryParse(k.replaceFirst('level', ''));
+    if (level != null && v is num) table[level] = v.toDouble();
+  });
+  return table;
 }
 
 /// تعريف وحدة من `units.<id>` بالإعدادات (المواصفات 6.1).

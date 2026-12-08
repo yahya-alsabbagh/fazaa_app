@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'cloud_functions.dart';
 
 /// Minimum distance (meters) required between any two player bases.
 /// See CLAUDE.md section 8 and fazaa_spec_v2_final_1.md section 9.2.
@@ -264,7 +265,7 @@ class PlayerBaseService extends ChangeNotifier {
 
   Future<String?> _call(String name, Object? data, String fallback) async {
     try {
-      await FirebaseFunctions.instance.httpsCallable(name).call(data);
+      await gameFunctions.httpsCallable(name).call(data);
       return null;
     } on FirebaseFunctionsException catch (e) {
       return e.message ?? fallback;
@@ -292,7 +293,7 @@ class PlayerBaseService extends ChangeNotifier {
   /// يستأجر العامل الثاني بالجواهر (المواصفات 17.1).
   Future<String?> rentSecondBuilder() async {
     try {
-      await FirebaseFunctions.instance.httpsCallable('rentSecondBuilder').call();
+      await gameFunctions.httpsCallable('rentSecondBuilder').call();
       return null;
     } on FirebaseFunctionsException catch (e) {
       return e.message ?? 'تعذّر الإيجار';
@@ -317,7 +318,7 @@ class PlayerBaseService extends ChangeNotifier {
     if (upgrade == null || !upgrade.isReady || _completeHqUpgradeInFlight) return;
     _completeHqUpgradeInFlight = true;
     try {
-      await FirebaseFunctions.instance.httpsCallable('completeHqUpgrade').call();
+      await gameFunctions.httpsCallable('completeHqUpgrade').call();
     } catch (e) {
       debugPrint('[PlayerBaseService] completeHqUpgrade error: $e');
     } finally {

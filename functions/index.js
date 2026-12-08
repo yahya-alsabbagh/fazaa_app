@@ -1,4 +1,5 @@
 const functions = require("firebase-functions");
+const { onDeleted } = require("./region");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
@@ -10,10 +11,8 @@ Object.assign(exports, require("./auth"));
 // when a user's Firestore profile doc is deleted, delete every territory
 // they owned. Runs with Admin SDK privileges, so it isn't affected by the
 // owner-only territory rules in firestore.rules.
-exports.cleanupOrphanedTerritories = functions.firestore
-  .document("users/{uid}")
-  .onDelete(async (_snapshot, context) => {
-    const uid = context.params.uid;
+exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => {
+    const uid = params.uid;
     const db = admin.firestore();
 
     const orphaned = await db.collection("territories").where("ownerId", "==", uid).get();

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/resource_models.dart';
 import 'location_service.dart';
+import 'cloud_functions.dart';
 
 /// Layer B — نظام الموارد العادية، المرحلة 1: عرض الحقول بالخريطة + الجمع
 /// عبر عربة فقط (بلا حصاد بالحضور بعد، راجع docs/resources_system.md).
@@ -107,7 +108,7 @@ class ResourceService extends ChangeNotifier {
     }
     String? error;
     try {
-      await FirebaseFunctions.instance.httpsCallable('sendConvoy').call({'fieldId': fieldId});
+      await gameFunctions.httpsCallable('sendConvoy').call({'fieldId': fieldId});
     } on FirebaseFunctionsException catch (e) {
       error = _arabicMessageFor(e);
     } catch (_) {
@@ -133,7 +134,7 @@ class ResourceService extends ChangeNotifier {
       return 'تعذّر تحديد موقعك الحالي';
     }
     try {
-      final result = await FirebaseFunctions.instance.httpsCallable('harvestResource').call({
+      final result = await gameFunctions.httpsCallable('harvestResource').call({
         'fieldId': fieldId,
         'lat': position.latitude,
         'lng': position.longitude,
@@ -154,7 +155,7 @@ class ResourceService extends ChangeNotifier {
 
   Future<String?> collectConvoy(String convoyId) async {
     try {
-      final result = await FirebaseFunctions.instance
+      final result = await gameFunctions
           .httpsCallable('collectConvoy')
           .call({'convoyId': convoyId});
       final data = (result.data as Map?)?.cast<String, dynamic>();

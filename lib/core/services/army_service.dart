@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/game_rules.dart';
+import 'cloud_functions.dart';
 
 /// جيش اللاعب وطوابير التدريب (`armies/{uid}`، يقرأها صاحبها فقط).
 ///
@@ -21,12 +22,35 @@ class ArmyService extends ChangeNotifier {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _armySub;
 
   Map<String, int> _storedUnits = const {};
+  Map<String, List<TrainingBatch>> _serverQueues = const {};
+
+  // دفعات تبين فوراً لحظة الضغط على "درّب"، لحد ما توصل من قاعدة البيانات
+  // أو يرفضها السيرفر. [_queues] = طوابير السيرفر + هذي الدفعات.
+  final Map<String, List<TrainingBatch>> _pending = {};
   Map<String, List<TrainingBatch>> _queues = const {};
+
+  void _rebuildQueues() {
+    if (_pending.isEmpty) {
+      _queues = _serverQueues;
+      return;
+    }
+    final merged = <String, List<TrainingBatch>>{
+      for (final e in _serverQueues.entries) e.key: [...e.value],
+    };
+    _pending.forEach((buildingId, batches) => (merged[buildingId] ??= []).addAll(batches));
+    _queues = merged;
+  }
+
+  /// نفس الدفعة اللي حسبها السيرفر: نفس الوحدة والعدد، وبداية قريبة.
+  static bool _sameBatch(TrainingBatch a, TrainingBatch b) =>
+      a.unitId == b.unitId && a.count == b.count && a.startAt.difference(b.startAt).inSeconds.abs() < 15;
 
   void _onUser(User? user) {
     _armySub?.cancel();
     _storedUnits = const {};
-    _queues = const {};
+    _serverQueues = const {};
+    _pending.clear();
+    _rebuildQueues();
     notifyListeners();
     if (user == null) return;
     _armySub = FirebaseFirestore.instance
@@ -48,7 +72,11 @@ class ArmyService extends ChangeNotifier {
       if (batches.isNotEmpty) queues[buildingId] = batches;
     });
     _storedUnits = units;
-    _queues = queues;
+    _serverQueues = queues;
+    _pending.forEach((buildingId, batches) =>
+        batches.removeWhere((p) => (queues[buildingId] ?? const []).any((b) => _sameBatch(b, p))));
+    _pending.removeWhere((_, batches) => batches.isEmpty);
+    _rebuildQueues();
     notifyListeners();
   }
 
@@ -89,14 +117,43 @@ class ArmyService extends ChangeNotifier {
     return _queues.values.any((q) => q.any((b) => b.doneAt(now) < b.count));
   }
 
-  /// يرجع null بالنجاح أو رسالة الخطأ بالعربي من السيرفر.
-  Future<String?> train(String unitId, int count) async {
-    try {
-      await FirebaseFunctions.instance.httpsCallable('trainUnits').call({'unitId': unitId, 'count': count});
-      return null;
-    } on FirebaseFunctionsException catch (e) {
-      return e.message ?? 'تعذّر بدء التدريب';
+  /// يرجع null بالنجاح أو رسالة الخطأ بالعربي من السيرفر. لو انطت
+  /// [buildingId] و[secondsPerUnit]، الدفعة تبين بالطابور فوراً.
+  Future<String?> train(String unitId, int count, {String? buildingId, double? secondsPerUnit}) async {
+    TrainingBatch? pending;
+    if (buildingId != null && secondsPerUnit != null && secondsPerUnit > 0) {
+      final now = DateTime.now();
+      var startAt = now;
+      for (final b in _queues[buildingId] ?? const <TrainingBatch>[]) {
+        if (b.endAt.isAfter(startAt)) startAt = b.endAt;
+      }
+      pending = TrainingBatch(unitId: unitId, count: count, startAt: startAt, secondsPerUnit: secondsPerUnit);
+      (_pending[buildingId] ??= []).add(pending);
+      _rebuildQueues();
+      notifyListeners();
     }
+    String? error;
+    try {
+      await gameFunctions.httpsCallable('trainUnits').call({'unitId': unitId, 'count': count});
+    } on FirebaseFunctionsException catch (e) {
+      error = e.message ?? 'تعذّر بدء التدريب';
+    } catch (_) {
+      error = 'تعذّر الاتصال بالسيرفر';
+    }
+    if (pending != null) {
+      final p = pending;
+      void drop() {
+        final list = _pending[buildingId];
+        if (list == null || !list.remove(p)) return;
+        if (list.isEmpty) _pending.remove(buildingId);
+        _rebuildQueues();
+        notifyListeners();
+      }
+
+      // رفض: تختفي هسه. قبول: تنتظر الدفعة الحقيقية، وكاحتياط تنشال بعد 10 ثواني.
+      error != null ? drop() : Future<void>.delayed(const Duration(seconds: 10), drop);
+    }
+    return error;
   }
 
   @override
