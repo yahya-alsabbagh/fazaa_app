@@ -98,6 +98,9 @@ class BuildingDef {
   /// زيادة سرعة التدريب لكل مستوى بعد الأول (0.05 = +5%)، للمباني اللي تدرّب.
   final double trainingSpeedBonusPerLevel;
 
+  /// رقم مكان المبنى بشاشة القاعدة (`baseSlot`). بدونه يأخذ أول مكان فاضي حسب `order`.
+  final int? baseSlot;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -111,6 +114,7 @@ class BuildingDef {
     required this.timeGrowth,
     required this.maxLevel,
     required this.trainingSpeedBonusPerLevel,
+    this.baseSlot,
   });
 
   /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
@@ -152,6 +156,7 @@ class BuildingDef {
         timeGrowth: ((d['timeGrowth'] ?? growth['timeGrowth']) as num).toDouble(),
         maxLevel: math.min(((d['maxLevel'] ?? globalMax) as num).toInt(), globalMax),
         trainingSpeedBonusPerLevel: (d['trainingSpeedBonusPerLevel'] as num?)?.toDouble() ?? 0,
+        baseSlot: (d['baseSlot'] as num?)?.toInt(),
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
