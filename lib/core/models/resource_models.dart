@@ -34,6 +34,10 @@ class ConvoyModel {
   final double distanceKm;
   final DateTime departAt;
   final DateTime arriveAtFieldAt;
+
+  /// نهاية الجمع عند الحقل؛ بعدها تبدأ العودة (يساوي [arriveAtFieldAt] في
+  /// العربات القديمة التي لم يكن فيها جمع).
+  final DateTime gatherEndsAt;
   final DateTime returnAt;
   final String status; // "enRoute" | "collected"
   final int? quantity;
@@ -46,11 +50,12 @@ class ConvoyModel {
     required this.distanceKm,
     required this.departAt,
     required this.arriveAtFieldAt,
+    DateTime? gatherEndsAt,
     required this.returnAt,
     required this.status,
     this.quantity,
     this.critTier,
-  });
+  }) : gatherEndsAt = gatherEndsAt ?? arriveAtFieldAt;
 
   bool get isEnRoute => status == 'enRoute';
   bool get hasReturned => DateTime.now().isAfter(returnAt);
@@ -69,6 +74,7 @@ class ConvoyModel {
       distanceKm: (data['distanceKm'] as num?)?.toDouble() ?? 0,
       departAt: tsOrNow('departAt'),
       arriveAtFieldAt: tsOrNow('arriveAtFieldAt'),
+      gatherEndsAt: data['gatherEndsAt'] is Timestamp ? (data['gatherEndsAt'] as Timestamp).toDate() : null,
       returnAt: tsOrNow('returnAt'),
       status: data['status'] as String? ?? 'enRoute',
       quantity: (data['quantity'] as num?)?.toInt(),
@@ -76,13 +82,33 @@ class ConvoyModel {
     );
   }
 
-  /// نسبة إتمام الرحلة (0.0 عند الإرسال، 1.0 عند العودة) — لاستيفاء موقع
-  /// أيقونة العربة المتحركة على الخريطة خطياً بين القاعدة والحقل ورجوعاً.
+  /// مرحلة الرحلة: 0..0.5 ذهاب، 0.5 ثابتة أثناء الجمع عند الحقل، 0.5..1 عودة.
+  /// تُستخدم لاستيفاء موقع أيقونة العربة على الخريطة بين القاعدة والحقل.
   double progressFraction() {
-    final total = returnAt.difference(departAt).inMilliseconds;
-    if (total <= 0) return 1.0;
-    final elapsed = DateTime.now().difference(departAt).inMilliseconds;
-    return (elapsed / total).clamp(0.0, 1.0);
+    final now = DateTime.now();
+    double leg(DateTime from, DateTime to) {
+      final total = to.difference(from).inMilliseconds;
+      if (total <= 0) return 1.0;
+      return (now.difference(from).inMilliseconds / total).clamp(0.0, 1.0);
+    }
+
+    if (now.isBefore(arriveAtFieldAt)) return 0.5 * leg(departAt, arriveAtFieldAt);
+    if (now.isBefore(gatherEndsAt)) return 0.5;
+    return 0.5 + 0.5 * leg(gatherEndsAt, returnAt);
+  }
+
+  /// العربة واقفة عند الحقل تجمع الآن.
+  bool get isGathering {
+    final now = DateTime.now();
+    return !now.isBefore(arriveAtFieldAt) && now.isBefore(gatherEndsAt);
+  }
+
+  /// الموعد الذي يعدّ إليه العدّاد: الوصول، ثم نهاية الجمع، ثم العودة.
+  DateTime get nextMilestone {
+    final now = DateTime.now();
+    if (now.isBefore(arriveAtFieldAt)) return arriveAtFieldAt;
+    if (now.isBefore(gatherEndsAt)) return gatherEndsAt;
+    return returnAt;
   }
 }
 
@@ -145,6 +171,12 @@ class GameConfigModel {
   final double? convoySpeedKmh;
   final double? convoyCircuityFactor;
 
+  /// مدة الجمع عند الحقل بالدقائق (`convoyGatherMinutes`).
+  final double convoyGatherMinutes;
+
+  /// أقصى عدد دفعات في طابور مبنى التدريب الواحد (`trainingQueueMaxBatches`).
+  final int trainingQueueMaxBatches;
+
   String resourceName(String resource) => resourceDisplayName[resource] ?? resource;
 
   const GameConfigModel({
@@ -164,6 +196,8 @@ class GameConfigModel {
     required this.resourceDisplayName,
     this.convoySpeedKmh,
     this.convoyCircuityFactor,
+    this.convoyGatherMinutes = 0,
+    this.trainingQueueMaxBatches = 1,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -190,6 +224,8 @@ class GameConfigModel {
           .map((k, v) => MapEntry(k, v as String)),
       convoySpeedKmh: (data['convoySpeedKmh'] as num?)?.toDouble(),
       convoyCircuityFactor: (data['convoyCircuityFactor'] as num?)?.toDouble(),
+      convoyGatherMinutes: (data['convoyGatherMinutes'] as num?)?.toDouble() ?? 0,
+      trainingQueueMaxBatches: (data['trainingQueueMaxBatches'] as num?)?.toInt() ?? 1,
     );
   }
 }

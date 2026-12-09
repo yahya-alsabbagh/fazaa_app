@@ -208,6 +208,12 @@ function settleArmy(army, now) {
   return { units, queues };
 }
 
+/** سعة الدفعة الواحدة لمبنى تدريب بمستواه (`trainingCapacityTable.level<n>`). */
+function trainingCapacity(buildingDef, level, buildingId) {
+  const table = requireConfig(buildingDef.trainingCapacityTable, `buildings.${buildingId}.trainingCapacityTable`);
+  return requireConfig(table[`level${level}`], `buildings.${buildingId}.trainingCapacityTable.level${level}`);
+}
+
 function queueEndsAt(queue) {
   let end = 0;
   for (const b of queue || []) end = Math.max(end, b.startAt + b.count * b.secondsPerUnit * 1000);
@@ -271,6 +277,7 @@ module.exports = {
   armyCapacity,
   settleArmy,
   queueEndsAt,
+  trainingCapacity,
   armyUsedStorage,
   assertAffordable,
   deductionPatch,

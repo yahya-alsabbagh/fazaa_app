@@ -182,7 +182,8 @@ class MarkerGenerator {
         text: text,
         style: TextStyle(color: textColor, fontSize: fontSize, fontWeight: FontWeight.bold),
       ),
-      textDirection: TextDirection.ltr,
+      // من اليمين لليسار حتى تظهر الكلمة العربية ("يجمع") قبل الوقت.
+      textDirection: TextDirection.rtl,
     )..layout();
 
     const paddingH = 14.0, paddingV = 6.0;

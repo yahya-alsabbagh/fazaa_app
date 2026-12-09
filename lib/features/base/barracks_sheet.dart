@@ -23,9 +23,9 @@ void showBarracksSheet(BuildContext context, BuildingDef building) {
   );
 }
 
-/// ورقة التدريب: سعة الجيش، الجيش الجاهز، الطابور، والوحدات اللي يدرّبها
-/// المبنى (كل وحدة `trainedIn` = هذا المبنى بالإعدادات). الوحدة المقفلة تظهر
-/// مع سببها (`lockedReason`).
+/// ورقة التدريب على غرار Whiteout Survival: حجم الجيش (بلا سقف)، وسعة الدفعة
+/// بمستوى المبنى، والدفعة الجارية، والوحدات التي يدرّبها المبنى (كل وحدة
+/// `trainedIn` = هذا المبنى بالإعدادات). الوحدة المقفلة تظهر مع سببها.
 class BarracksSheet extends StatefulWidget {
   final BuildingDef building;
   const BarracksSheet({super.key, required this.building});
@@ -62,7 +62,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
       _busy = true;
       _messageIsError = false;
       _message = 'بدأ تدريب $count ${unit.displayName}';
-      _counts[unit.id] = 1;
+      _counts.remove(unit.id);
     });
     final error = await context.read<ArmyService>().train(
           unit.id,
@@ -93,10 +93,11 @@ class _BarracksSheetState extends State<BarracksSheet> {
     final now = DateTime.now();
     final units = config.units.values.where((u) => u.trainedIn == building.id).toList()
       ..sort((a, b) => a.order.compareTo(b.order));
-    final capacity = config.armyCapacity?.capacityAt(base.hqLevel) ?? 0;
-    final used = army.usedStorage(config.units);
+    final level = base.buildingLevel(building.id);
+    final batchCapacity = building.trainingCapacityAt(level);
     final ready = army.unitsAt(now);
     final pending = army.pendingIn(building.id, now);
+    final queueFull = pending.length >= config.trainingQueueMaxBatches;
 
     return GameSheetFrame(
       child: SingleChildScrollView(
@@ -121,7 +122,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
             ),
             const SizedBox(height: 14),
             if (_message != null) SheetMessage(text: _message!, isError: _messageIsError),
-            _capacityBar(used, capacity),
+            _summary(ready, batchCapacity, building.trainingCapacityAt(level + 1), level, building.maxLevel),
             const SizedBox(height: 12),
             _readyArmy(ready, config),
             if (pending.isNotEmpty) ...[
@@ -131,37 +132,46 @@ class _BarracksSheetState extends State<BarracksSheet> {
             const SizedBox(height: 14),
             const Text('الوحدات', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
             const SizedBox(height: 8),
-            for (final unit in units) _unitCard(unit, config, clan, base, capacity - used),
+            for (final unit in units) _unitCard(unit, config, clan, base, batchCapacity, queueFull),
           ],
         ),
       ),
     );
   }
 
-  Widget _capacityBar(int used, int capacity) {
-    final fraction = capacity <= 0 ? 0.0 : (used / capacity).clamp(0.0, 1.0);
+  /// حجم الجيش (بلا سقف) وسعة الدفعة الحالية والقادمة.
+  Widget _summary(Map<String, int> ready, int batchCapacity, int nextCapacity, int level, int maxLevel) {
+    final total = ready.values.fold<int>(0, (a, b) => a + b);
+    Widget item(IconData icon, String label, String value) => Expanded(
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: AppTheme.neonCyan),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '$label ', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
+                  TextSpan(
+                      text: value,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                ])),
+              ),
+            ],
+          ),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Expanded(child: Text('سعة الجيش', style: TextStyle(color: Colors.white, fontSize: 13))),
-            Text('$used / $capacity',
-                style: const TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 13)),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 8,
-            backgroundColor: Colors.white.withValues(alpha: 0.08),
-            valueColor: AlwaysStoppedAnimation(fraction >= 1 ? Colors.orangeAccent : AppTheme.neonCyan),
-          ),
-        ),
+        Row(children: [
+          item(Icons.groups_2, 'الجيش', '$total'),
+          item(Icons.view_module, 'سعة الدفعة', '$batchCapacity'),
+        ]),
         const SizedBox(height: 4),
-        const Text('تكبر السعة كل ما طوّرت مركز القيادة', style: TextStyle(color: AppTheme.textMuted, fontSize: 11.5)),
+        Text(
+          level < maxLevel && nextCapacity > batchCapacity
+              ? 'لا سقف لحجم الجيش. طوّر المبنى لتكبر الدفعة إلى $nextCapacity'
+              : 'لا سقف لحجم الجيش.',
+          style: const TextStyle(color: AppTheme.textMuted, fontSize: 11.5),
+        ),
       ],
     );
   }
@@ -222,7 +232,8 @@ class _BarracksSheetState extends State<BarracksSheet> {
     );
   }
 
-  Widget _unitCard(UnitDef unit, GameConfigModel config, ClanService clan, PlayerBaseService base, int freeStorage) {
+  Widget _unitCard(
+      UnitDef unit, GameConfigModel config, ClanService clan, PlayerBaseService base, int batchCapacity, bool queueFull) {
     final buildingLevel = base.buildingLevel(unit.trainedIn);
     String? lockReason;
     if (!unit.enabled) {
@@ -231,14 +242,11 @@ class _BarracksSheetState extends State<BarracksSheet> {
       lockReason = 'يحتاج ${widget.building.displayName} مستوى ${unit.requiresBuildingLevel}';
     }
 
-    var affordable = 1 << 30;
-    unit.cost.forEach((resource, perUnit) {
-      if (perUnit > 0) affordable = math.min(affordable, balanceOf(clan, resource) ~/ perUnit);
-    });
-    final fits = unit.storage > 0 ? math.max(0, freeStorage) ~/ unit.storage : 0;
-    final maxCount = math.min(affordable, fits);
-    final count = (_counts[unit.id] ?? 1).clamp(1, math.max(1, maxCount)).toInt();
-    final total = unit.cost.map((k, v) => MapEntry(k, v * count));
+    final affordable = unit.affordable((r) => balanceOf(clan, r));
+    final maxCount = math.min(affordable, batchCapacity);
+    // الافتراضي دفعة كاملة بالسعة (أو ما تكفيه الموارد)، مثل Whiteout Survival.
+    final count = (_counts[unit.id] ?? math.max(1, maxCount)).clamp(1, math.max(1, maxCount)).toInt();
+    final total = unit.costFor(count);
 
     return GameCard(
       dimmed: lockReason != null,
@@ -269,7 +277,6 @@ class _BarracksSheetState extends State<BarracksSheet> {
               _stat('هجوم', unit.attack),
               _stat('دفاع', unit.defense),
               _stat('صحة', unit.health),
-              _stat('مساحة', unit.storage),
             ],
           ),
           const SizedBox(height: 10),
@@ -308,10 +315,10 @@ class _BarracksSheetState extends State<BarracksSheet> {
                 ),
                 const Spacer(),
                 ElevatedButton(
-                  onPressed: _busy || maxCount < 1 ? null : () => _train(unit, count, buildingLevel),
+                  onPressed: _busy || maxCount < 1 || queueFull ? null : () => _train(unit, count, buildingLevel),
                   child: _busy
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(maxCount < 1 ? (fits < 1 ? 'السعة ممتلئة' : 'الموارد ما تكفي') : 'درّب'),
+                      : Text(queueFull ? 'يدرّب الآن' : (maxCount < 1 ? 'الموارد لا تكفي' : 'درّب')),
                 ),
               ],
             ),

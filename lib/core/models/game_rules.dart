@@ -172,6 +172,9 @@ class BuildingDef {
   /// إنتاج المبنى لو هو مبنى إنتاج.
   final ProductionDef? production;
 
+  /// سعة دفعة التدريب لكل مستوى (`trainingCapacityTable.level<n>`).
+  final Map<int, int> trainingCapacity;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -189,13 +192,17 @@ class BuildingDef {
     this.timeTable = const {},
     this.costMultipliers = const {},
     this.production,
+    this.trainingCapacity = const {},
   });
 
   /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
   double trainingSpeedAt(int level) => 1 + trainingSpeedBonusPerLevel * math.max(0, level - 1);
 
+  /// سعة الدفعة الواحدة بمستوى معيّن (`trainingCapacityTable`)، 0 لو ما يدرّب.
+  int trainingCapacityAt(int level) => trainingCapacity[level] ?? 0;
+
   /// ثواني تدريب الوحدة بعد سرعة المبنى، مقرّبة لعُشر ثانية مثل السيرفر.
-  double trainSecondsAt(int baseSeconds, int level) => (baseSeconds / trainingSpeedAt(level) * 10).round() / 10;
+  double trainSecondsAt(double baseSeconds, int level) => (baseSeconds / trainingSpeedAt(level) * 10).round() / 10;
 
   /// المستوى 1 = البناء نفسه بالكلفة الأساسية.
   UpgradeSpec specFor(int targetLevel) => UpgradeSpec(
@@ -238,6 +245,7 @@ class BuildingDef {
         timeTable: {...globalTable, ..._parseTimeTable(d['timeTableMinutes'])},
         costMultipliers: {...globalCost, ..._parseTimeTable(d['costMultiplierTable'])},
         production: ProductionDef.fromConfig(d['production']),
+        trainingCapacity: _parseTimeTable(d['trainingCapacityTable']).map((k, v) => MapEntry(k, v.round())),
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
@@ -262,8 +270,10 @@ class UnitDef {
   final String role;
   final String trainedIn;
   final int requiresBuildingLevel;
-  final Cost cost;
-  final int trainSeconds;
+
+  /// كلفة الوحدة الواحدة، وقد تكون كسرية (على غرار Whiteout Survival).
+  final Map<String, double> cost;
+  final double trainSeconds;
   final int storage;
   final int attack;
   final int defense;
@@ -289,6 +299,25 @@ class UnitDef {
     required this.lockedReason,
   });
 
+  /// كلفة دفعة من [count] وحدة: كلفة الوحدة × العدد مقرّبةً للأعلى، مثل السيرفر.
+  Cost costFor(int count) {
+    final total = <String, int>{};
+    cost.forEach((resource, perUnit) {
+      final amount = (perUnit * count - 1e-9).ceil();
+      if (amount > 0) total[resource] = amount;
+    });
+    return total;
+  }
+
+  /// أكبر عدد تكفيه الموارد الحالية.
+  int affordable(int Function(String resource) balance) {
+    var n = 1 << 30;
+    cost.forEach((resource, perUnit) {
+      if (perUnit > 0) n = math.min(n, (balance(resource) / perUnit + 1e-9).floor());
+    });
+    return n;
+  }
+
   static Map<String, UnitDef> mapFromConfig(Map<String, dynamic> data) {
     final raw = (data['units'] as Map?)?.cast<String, dynamic>() ?? const {};
     final units = <String, UnitDef>{};
@@ -304,8 +333,9 @@ class UnitDef {
         role: d['role'] as String? ?? '',
         trainedIn: d['trainedIn'] as String,
         requiresBuildingLevel: (d['requiresBuildingLevel'] as num?)?.toInt() ?? 1,
-        cost: _parseCost(d['cost']),
-        trainSeconds: n('trainSeconds'),
+        cost: ((d['cost'] as Map?)?.cast<String, dynamic>() ?? const {})
+            .map((k, v) => MapEntry(k, (v as num).toDouble())),
+        trainSeconds: (d['trainSeconds'] as num).toDouble(),
         storage: n('storage'),
         attack: n('attack'),
         defense: n('defense'),

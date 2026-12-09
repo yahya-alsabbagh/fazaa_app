@@ -730,9 +730,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     if (!mounted) return;
     final convoys = context.read<ResourceService>().myConvoys.where((c) => c.isEnRoute);
     for (final convoy in convoys) {
-      final targetTime = convoy.progressFraction() <= 0.5 ? convoy.arriveAtFieldAt : convoy.returnAt;
+      final countdown = _formatCountdown(convoy.nextMilestone.difference(DateTime.now()));
       final bytes = await MarkerGenerator.createCountdownLabel(
-        _formatCountdown(targetTime.difference(DateTime.now())),
+        convoy.isGathering ? 'يجمع $countdown' : countdown,
       );
       if (!mounted) return;
       _countdownLabelBytes[convoy.id] = bytes;
@@ -1467,6 +1467,7 @@ class _ResourceFieldSheet extends StatelessWidget {
     final position = context.watch<LocationService>().lastPosition;
     final durationSeconds =
         context.read<ResourceService>().config?.harvestChannelDurationSeconds ?? 7;
+    final gatherMinutes = context.read<ResourceService>().config?.convoyGatherMinutes ?? 0;
     var isInsideField = false;
     if (position != null) {
       final playerCell = H3ServiceBase().getH3Index(
@@ -1522,6 +1523,14 @@ class _ResourceFieldSheet extends StatelessWidget {
                 label: const Text('أرسل عربة'),
               ),
             ),
+            if (gatherMinutes > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                'تجمع العربة ${gatherMinutes % 1 == 0 ? gatherMinutes.toInt() : gatherMinutes} دقائق عند الحقل، ثم تعود بثلث القيمة',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),
