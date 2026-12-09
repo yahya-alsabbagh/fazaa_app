@@ -30,8 +30,83 @@ String formatDuration(Duration d) {
 IconData buildingIcon(String key) => switch (key) {
       'hq' => Icons.location_city,
       'barracks' => Icons.groups_2,
+      'powerPlant' => Icons.bolt,
+      'smelter' => Icons.local_fire_department,
       _ => Icons.domain,
     };
+
+/// صورة المورد لو عنده رسمة (الموارد الخام)، وإلا أيقونة ولون.
+const Map<String, String> _resourceImages = {
+  'iron': 'assets/images/rss/iron.png',
+  'oil': 'assets/images/rss/oil.png',
+  'electronicScrap': 'assets/images/rss/scrap.png',
+  'gold': 'assets/images/rss/gold.png',
+};
+
+const Map<String, (IconData, Color)> _resourceGlyphs = {
+  'energy': (Icons.bolt, Color(0xFFFFD54F)),
+  'steel': (Icons.view_in_ar, Color(0xFF90A4AE)),
+  'microchips': (Icons.memory, Color(0xFF4DD0E1)),
+};
+
+/// الموارد اللي تبين بشريط القاعدة، بالترتيب.
+const List<String> kBarResources = ['iron', 'oil', 'electronicScrap', 'gold', 'energy', 'steel'];
+
+class ResourceIcon extends StatelessWidget {
+  final String resource;
+  final double size;
+  const ResourceIcon(this.resource, {super.key, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _resourceImages[resource];
+    if (image != null) return Image.asset(image, width: size, height: size, filterQuality: FilterQuality.medium);
+    final (icon, color) = _resourceGlyphs[resource] ?? (Icons.inventory_2, Colors.white70);
+    return Icon(icon, size: size, color: color);
+  }
+}
+
+/// 950 / 12.4K / 3.1M — أرقام قصيرة لشريط الموارد.
+String compactNumber(int n) {
+  if (n < 10000) return '$n';
+  if (n < 1000000) return '${(n / 1000).toStringAsFixed(n < 100000 ? 1 : 0)}K';
+  return '${(n / 1000000).toStringAsFixed(1)}M';
+}
+
+/// شريط الموارد: كل مورد بأيقونته ورصيده المختصر.
+class ResourceBar extends StatelessWidget {
+  final ClanService clan;
+  final List<String> resources;
+  const ResourceBar({super.key, required this.clan, this.resources = kBarResources});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final r in resources)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ResourceIcon(r, size: 15),
+                const SizedBox(width: 3),
+                Text(compactNumber(balanceOf(clan, r)),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 IconData unitIcon(String unitId) => switch (unitId) {
       'rifleman' => Icons.person,

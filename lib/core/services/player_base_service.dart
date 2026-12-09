@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../utils/geohash.dart';
 import 'cloud_functions.dart';
 
 /// Minimum distance (meters) required between any two player bases.
@@ -19,11 +20,13 @@ class OtherPlayerBase {
   final String ownerId;
   final LatLng position;
   final String playerName;
+  final int hqLevel;
 
   const OtherPlayerBase({
     required this.ownerId,
     required this.position,
     required this.playerName,
+    this.hqLevel = 1,
   });
 }
 
@@ -90,8 +93,13 @@ class PlayerBaseService extends ChangeNotifier {
   HqUpgradeState? _pendingHq;
   final Map<String, BuildingUpgradeState> _pendingBuildings = {};
 
+  // آخر وقت تجمّع بيه إنتاج كل مبنى (`productionAt.<id>`، ملي ثانية).
+  Map<String, int> _productionAt = const {};
+
   String? _currentUid;
-  StreamSubscription<QuerySnapshot>? _basesSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myBaseSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _nearbySub;
+  List<String> _nearbyCells = const [];
   Timer? _hqUpgradeCompletionTimer;
   bool _completeHqUpgradeInFlight = false;
 
@@ -101,6 +109,12 @@ class PlayerBaseService extends ChangeNotifier {
   int get hqLevel => _hqLevel;
   HqUpgradeState? get hqUpgrade => _hqUpgrade ?? _pendingHq;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
+
+  /// آخر وقت تجمّع بيه إنتاج المبنى (null = ما بدى ينتج بعد).
+  DateTime? productionSince(String id) {
+    final ms = _productionAt[id];
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
 
   /// مستوى المبنى الفعلي الآن (0 = غير مبني)، شاملاً أي ترقية انتهى وقتها.
   int buildingLevel(String id) {
@@ -125,7 +139,11 @@ class PlayerBaseService extends ChangeNotifier {
 
   void init() {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
-      _basesSub?.cancel();
+      _myBaseSub?.cancel();
+      _nearbySub?.cancel();
+      _nearbySub = null;
+      _nearbyCells = const [];
+      _productionAt = const {};
       _hqUpgradeCompletionTimer?.cancel();
       _hqUpgradeCompletionTimer = null;
       _otherBases.clear();
@@ -150,80 +168,109 @@ class PlayerBaseService extends ChangeNotifier {
     });
   }
 
+  /// قاعدتي: وثيقة وحدة تنقرا لوحدها، فتحديثات اللاعبين الثانيين ما توصلني.
   void _listenToBases() {
-    _basesSub = FirebaseFirestore.instance
+    _myBaseSub = FirebaseFirestore.instance
         .collection('playerBases')
+        .doc(_currentUid)
         .snapshots()
-        .listen((snapshot) {
-      _otherBases.clear();
-      bool foundMine = false;
-      LatLng? mine;
-      var hqLevel = 1;
-      HqUpgradeState? hqUpgrade;
-      final buildingLevels = <String, int>{};
-      final buildingUpgrades = <String, BuildingUpgradeState>{};
-
-      for (final doc in snapshot.docs) {
-        final data = doc.data();
-        final lat = (data['lat'] as num?)?.toDouble();
-        final lng = (data['lng'] as num?)?.toDouble();
-        if (lat == null || lng == null) continue;
-
-        if (doc.id == _currentUid) {
-          foundMine = true;
-          mine = LatLng(lat, lng);
-          hqLevel = (data['hqLevel'] as num?)?.toInt() ?? 1;
-          final upgradeRaw = (data['hqUpgrade'] as Map?)?.cast<String, dynamic>();
-          if (upgradeRaw != null) {
-            final completeAtMs = (upgradeRaw['completeAt'] as num?)?.toInt();
-            final startedAtMs = (upgradeRaw['startedAt'] as num?)?.toInt();
-            final targetLevel = (upgradeRaw['targetLevel'] as num?)?.toInt();
-            if (completeAtMs != null && targetLevel != null) {
-              hqUpgrade = HqUpgradeState(
-                targetLevel: targetLevel,
-                startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs ?? completeAtMs),
-                completeAt: DateTime.fromMillisecondsSinceEpoch(completeAtMs),
-              );
-            }
-          }
-          final buildingsRaw = (data['buildings'] as Map?)?.cast<String, dynamic>() ?? {};
-          buildingsRaw.forEach((id, value) {
-            final level = ((value as Map?)?['level'] as num?)?.toInt();
-            if (level != null) buildingLevels[id] = level;
-          });
-          final upgradesRaw = (data['buildingUpgrades'] as Map?)?.cast<String, dynamic>() ?? {};
-          upgradesRaw.forEach((id, value) {
-            final upgrade = BuildingUpgradeState.fromMap(value);
-            if (upgrade != null) buildingUpgrades[id] = upgrade;
-          });
-        } else {
-          _otherBases[doc.id] = OtherPlayerBase(
-            ownerId: doc.id,
-            position: LatLng(lat, lng),
-            playerName: (data['playerName'] as String?) ?? 'لاعب',
-          );
-        }
-      }
-
-      _hasBase = foundMine;
-      _myBase = mine;
-      _hqLevel = hqLevel;
-      _hqUpgrade = hqUpgrade;
-      _storedBuildingLevels = buildingLevels;
-      _buildingUpgrades = buildingUpgrades;
-      // الترقية الحقيقية وصلت (أو المستوى صار فوك الهدف): العرض الفوري خلص دوره.
-      final pendingHq = _pendingHq;
-      if (pendingHq != null && (hqUpgrade != null || hqLevel >= pendingHq.targetLevel)) _pendingHq = null;
-      _pendingBuildings.removeWhere((id, p) =>
-          buildingUpgrades.containsKey(id) || (buildingLevels[id] ?? 0) >= p.targetLevel);
-      _manageHqUpgradeCompletionTimer();
-      _isLoaded = true;
-      notifyListeners();
-    }, onError: (e) {
-      debugPrint('[PlayerBaseService] Error listening to playerBases: $e');
+        .listen(_onMyBase, onError: (e) {
+      debugPrint('[PlayerBaseService] Error listening to my base: $e');
       _isLoaded = true;
       notifyListeners();
     });
+  }
+
+  /// الخريطة تبلّغ وين الكاميرا، وتنقرا القواعد بمربع الكاميرا و8 مربعات حوله
+  /// بس (`gh5`، حوالي 15 × 15 كم). ما يتجدد الاستماع إلا لما تطلع الكاميرا
+  /// لمربع ثاني.
+  void setViewCenter(LatLng center) {
+    if (_currentUid == null) return;
+    final cells = geohashNeighborhood(center.latitude, center.longitude);
+    if (listEquals(cells, _nearbyCells)) return;
+    _nearbyCells = cells;
+    _nearbySub?.cancel();
+    _nearbySub = FirebaseFirestore.instance
+        .collection('playerBases')
+        .where('gh5', whereIn: cells)
+        .snapshots()
+        .listen(_onNearbyBases, onError: (e) => debugPrint('[PlayerBaseService] nearby bases error: $e'));
+  }
+
+  void _onNearbyBases(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    _otherBases.clear();
+    for (final doc in snapshot.docs) {
+      if (doc.id == _currentUid) continue;
+      final data = doc.data();
+      final lat = (data['lat'] as num?)?.toDouble();
+      final lng = (data['lng'] as num?)?.toDouble();
+      if (lat == null || lng == null) continue;
+      _otherBases[doc.id] = OtherPlayerBase(
+        ownerId: doc.id,
+        position: LatLng(lat, lng),
+        playerName: (data['playerName'] as String?) ?? 'لاعب',
+        hqLevel: (data['hqLevel'] as num?)?.toInt() ?? 1,
+      );
+    }
+    notifyListeners();
+  }
+
+  void _onMyBase(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data();
+    final lat = (data?['lat'] as num?)?.toDouble();
+    final lng = (data?['lng'] as num?)?.toDouble();
+    if (data == null || lat == null || lng == null) {
+      _hasBase = false;
+      _myBase = null;
+      _isLoaded = true;
+      notifyListeners();
+      return;
+    }
+    final hqLevel = (data['hqLevel'] as num?)?.toInt() ?? 1;
+    HqUpgradeState? hqUpgrade;
+    final upgradeRaw = (data['hqUpgrade'] as Map?)?.cast<String, dynamic>();
+    if (upgradeRaw != null) {
+      final completeAtMs = (upgradeRaw['completeAt'] as num?)?.toInt();
+      final startedAtMs = (upgradeRaw['startedAt'] as num?)?.toInt();
+      final targetLevel = (upgradeRaw['targetLevel'] as num?)?.toInt();
+      if (completeAtMs != null && targetLevel != null) {
+        hqUpgrade = HqUpgradeState(
+          targetLevel: targetLevel,
+          startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs ?? completeAtMs),
+          completeAt: DateTime.fromMillisecondsSinceEpoch(completeAtMs),
+        );
+      }
+    }
+    final buildingLevels = <String, int>{};
+    ((data['buildings'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((id, value) {
+      final level = ((value as Map?)?['level'] as num?)?.toInt();
+      if (level != null) buildingLevels[id] = level;
+    });
+    final buildingUpgrades = <String, BuildingUpgradeState>{};
+    ((data['buildingUpgrades'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((id, value) {
+      final upgrade = BuildingUpgradeState.fromMap(value);
+      if (upgrade != null) buildingUpgrades[id] = upgrade;
+    });
+    final production = <String, int>{};
+    ((data['productionAt'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((id, value) {
+      if (value is num) production[id] = value.toInt();
+    });
+
+    _hasBase = true;
+    _myBase = LatLng(lat, lng);
+    _hqLevel = hqLevel;
+    _hqUpgrade = hqUpgrade;
+    _storedBuildingLevels = buildingLevels;
+    _buildingUpgrades = buildingUpgrades;
+    _productionAt = production;
+    // الترقية الحقيقية وصلت (أو المستوى صار فوك الهدف): العرض الفوري خلص دوره.
+    final pendingHq = _pendingHq;
+    if (pendingHq != null && (hqUpgrade != null || hqLevel >= pendingHq.targetLevel)) _pendingHq = null;
+    _pendingBuildings.removeWhere((id, p) =>
+        buildingUpgrades.containsKey(id) || (buildingLevels[id] ?? 0) >= p.targetLevel);
+    _manageHqUpgradeCompletionTimer();
+    _isLoaded = true;
+    notifyListeners();
   }
 
   /// يبدأ ترقية مركز القيادة للمستوى التالي. يرجع null بالنجاح، أو رسالة
@@ -288,6 +335,27 @@ class PlayerBaseService extends ChangeNotifier {
     } else {
       Future<void>.delayed(const Duration(seconds: 10), apply);
     }
+  }
+
+  /// يجمع إنتاج مبنى (محطة الطاقة، المصهر...). يرجع null بالنجاح أو رسالة
+  /// الخطأ. العرض فوري: المتجمّع يصفر هسه، ويرجع لو السيرفر رفض.
+  /// [partial] = اللي راح يتحول أقل من المتجمّع (المدخلات ما تكفي)، فما نصفّر.
+  Future<String?> collectProduction(String buildingId, {bool partial = false}) async {
+    final before = _productionAt;
+    if (!partial) {
+      _productionAt = {...before, buildingId: DateTime.now().millisecondsSinceEpoch};
+      notifyListeners();
+    }
+    final error = await _call('collectProduction', {'buildingId': buildingId}, 'تعذّر الجمع');
+    // رفض: السيرفر ما كتب شي، فنرجّع الوقت القديم.
+    if (error != null && !partial) {
+      final restored = Map<String, int>.from(_productionAt)..remove(buildingId);
+      final old = before[buildingId];
+      if (old != null) restored[buildingId] = old;
+      _productionAt = restored;
+      notifyListeners();
+    }
+    return error;
   }
 
   /// يستأجر العامل الثاني بالجواهر (المواصفات 17.1).
@@ -357,9 +425,8 @@ class PlayerBaseService extends ChangeNotifier {
     return null;
   }
 
-  /// Places (registers) the player's one-and-only base. Server-side rules
-  /// enforce this can only ever be a `create` (one base per uid, immutable
-  /// afterward) — see firestore.rules.
+  /// يثبّت قاعدة اللاعب الوحيدة عن طريق السيرفر (`placeBase` بـfunctions/base.js)،
+  /// اللي يفحص الحد الأدنى بين القواعد ويحسب `gh5`.
   Future<String?> placeBase({
     required LatLng position,
     required LatLng currentGpsPosition,
@@ -374,27 +441,19 @@ class PlayerBaseService extends ChangeNotifier {
     );
     if (validationError != null) return validationError;
 
-    try {
-      await FirebaseFirestore.instance
-          .collection('playerBases')
-          .doc(_currentUid)
-          .set({
-        'ownerId': _currentUid,
-        'lat': position.latitude,
-        'lng': position.longitude,
-        'playerName': playerName,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      return null; // success
-    } catch (e) {
-      debugPrint('[PlayerBaseService] placeBase error: $e');
-      return 'فشل حفظ القاعدة، حاول مرة أخرى.';
-    }
+    final error = await _call(
+      'placeBase',
+      {'lat': position.latitude, 'lng': position.longitude, 'playerName': playerName},
+      'فشل حفظ القاعدة، حاول مرة أخرى.',
+    );
+    if (error == null) setViewCenter(position);
+    return error;
   }
 
   @override
   void dispose() {
-    _basesSub?.cancel();
+    _myBaseSub?.cancel();
+    _nearbySub?.cancel();
     _hqUpgradeCompletionTimer?.cancel();
     super.dispose();
   }

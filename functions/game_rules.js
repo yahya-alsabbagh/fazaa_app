@@ -69,16 +69,45 @@ function buildingGrowth(config, def) {
 // الوقت من جدول المستويات لو موجود (`timeTableMinutes.level<n>` بالمبنى نفسه،
 // وإلا بـ`buildingGrowth`)، وإلا من المعادلة. الجدول العام هو أوقات المباني
 // العادية، والمبنى يكدر يحط جدوله الخاص.
+// الكلفة بنفس الطريقة: `costMultiplierTable.level<n>` = مضاعف كلفة المستوى 1،
+// وإلا معادلة `costGrowth`.
 function buildingUpgradeSpec(config, def, targetLevel) {
   const growth = buildingGrowth(config, def);
   const steps = targetLevel - 1;
   const key = `level${targetLevel}`;
   const tableMinutes = def.timeTableMinutes?.[key] ?? config.buildingGrowth?.timeTableMinutes?.[key];
+  const costMultiplier = def.costMultiplierTable?.[key] ?? config.buildingGrowth?.costMultiplierTable?.[key];
   return {
-    cost: scaleCost(def.baseCost, growth.costGrowth, steps),
+    cost: costMultiplier !== undefined
+      ? scaleCost(def.baseCost, costMultiplier, 1)
+      : scaleCost(def.baseCost, growth.costGrowth, steps),
     minutes: tableMinutes ?? scaleMinutes(def.baseTimeMinutes, growth.timeGrowth, steps),
     maxLevel: growth.maxLevel,
   };
+}
+
+// ── مباني الإنتاج (المواصفات 3.3، 4.3) ──────────────────────────
+// `buildings.<id>.production` = {output, baseRatePerHour, rateGrowth,
+// capacityHours, inputs: {مورد: كمية لكل وحدة ناتجة}}. الإنتاج كسول: يتجمع
+// من `productionAt.<id>` بقاعدة اللاعب، لحد `capacityHours` ساعة، ويتحوّل
+// لمورد لما يجمعه اللاعب (collectProduction) حسب المدخلات الموجودة عنده.
+function productionSpec(def, level) {
+  const p = def.production;
+  if (!p || level < 1) return null;
+  return {
+    output: requireConfig(p.output, `production.output`),
+    ratePerHour: requireConfig(p.baseRatePerHour, "production.baseRatePerHour") *
+      Math.pow(requireConfig(p.rateGrowth, "production.rateGrowth"), level - 1),
+    capacityHours: requireConfig(p.capacityHours, "production.capacityHours"),
+    inputs: p.inputs || {},
+  };
+}
+
+/** المتجمّع الآن (عدد صحيح) وبداية الفترة المحسوبة (بعد قص السعة). */
+function accruedProduction(spec, productionAt, now) {
+  if (!spec || !productionAt || now <= productionAt) return { amount: 0, from: productionAt || now };
+  const from = Math.max(productionAt, now - spec.capacityHours * 3600000);
+  return { amount: Math.floor(((now - from) / 3600000) * spec.ratePerHour), from };
 }
 
 // ── الاكتمال الكسول للقاعدة ──────────────────────────────────────
@@ -234,6 +263,10 @@ module.exports = {
   requireConfig,
   hqUpgradeSpec,
   buildingUpgradeSpec,
+  productionSpec,
+  accruedProduction,
+  balanceOf,
+  resourceName,
   settleBase,
   armyCapacity,
   settleArmy,

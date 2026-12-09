@@ -53,7 +53,7 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 | `resourceDensityPercent` | **100** | احتمال وجود حقل بكل خلية H3 (عند دقة 9، مراكز متباعدة ~300م، فـ100 = أكثف توزيع ممكن) |
 | `resourceSpawnRatio` | حديد 0.30، خردة 0.30، نفط 0.20، ذهب 0.20 | أوزان اختيار نوع المورد |
 | `resourceBaseQuantity` | حديد 40، نفط 30، خردة 25، ذهب 15 | الكمية الأساس قبل المضاعفات |
-| `levelQuantityMultiplierPerLevel` | 0.05 | `1 + 0.05×(المستوى−1)` |
+| `harvestLevelGrowth` | 1.18 | مضاعف الكمية = 1.18^(مستوى مركز القيادة − 1)، من `playerBases/{uid}.hqLevel` (المواصفات د19) |
 | `homelandBonusPercent` / `homelandBonusRadiusMeters` | 0.15 / 1000 | بونص القرب من القاعدة |
 | `criticalHarvest` | ×2 بنسبة 10%، ×3 بنسبة 2% | احتمالات ومضاعفات الحصاد الحرج |
 | `convoySpeedKmh` / `convoyCircuityFactor` / `convoyValueRatio` | **50** / 1.35 / 0.333 | زمن الذهاب/العودة ونسبة القيمة |
@@ -96,11 +96,11 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 ### `collectConvoy({convoyId})`
 يتحقق من الملكية و`status == "enRoute"` و`now >= returnAt`، ثم يحسب:
 ```
-الكمية = resourceBaseQuantity × مضاعف المستوى × بونص الموطن × الحصاد الحرج × convoyValueRatio
+الكمية = resourceBaseQuantity × harvestLevelGrowth^(مستوى مركز القيادة − 1) × بونص الموطن × الحصاد الحرج × convoyValueRatio
 ```
 ويكتبها على `gold` أو `resources.<type>` حسب النوع.
 
-**زمن الاستجابة**: كل القراءات المستقلة داخل كل من الدالتين (الإعداد، القاعدة، اللاعب، العربة...) تُنفَّذ بالتوازي عبر `Promise.all` بدل تسلسلها — تقليل عدد جولات الشبكة المتتالية قبل انطلاق العربة أو تسليم موردها.
+**زمن الاستجابة**: كل القراءات المستقلة داخل كل من الدالتين (الإعداد، القاعدة، العربة...) تُنفَّذ بالتوازي عبر `Promise.all` بدل تسلسلها — تقليل عدد جولات الشبكة المتتالية قبل انطلاق العربة أو تسليم موردها.
 
 ### `harvestResource({fieldId, lat, lng})`
 1. يتحقق شكل `fieldId` (نفس فحص `sendConvoy`) وأن `lat`/`lng` أرقام محدودة ضمن نطاق صالح.

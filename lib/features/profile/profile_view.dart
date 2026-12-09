@@ -6,7 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 
+import '../../core/services/army_service.dart';
 import '../../core/services/clan_service.dart';
+import '../../core/services/player_base_service.dart';
+import '../../core/services/resource_service.dart';
 import 'settings_screen.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -345,6 +348,8 @@ class _StatusCardState extends State<StatusCard> {
                             label: 'خردة: ${resources['electronicScrap'] ?? 0}',
                             color: const Color(0xFF00E5B0),
                           ),
+                          _buildCurrencyItem(icon: Icons.bolt, label: 'طاقة: ${resources['energy'] ?? 0}', color: const Color(0xFFFFD54F)),
+                          _buildCurrencyItem(icon: Icons.view_in_ar, label: 'فولاذ: ${resources['steel'] ?? 0}', color: const Color(0xFF90A4AE)),
                         ],
                       );
                     },
@@ -362,15 +367,24 @@ class _StatusCardState extends State<StatusCard> {
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
                     childAspectRatio: 2.5,
+                    // أرقام حية بس: مركز القيادة والمباني من القاعدة، والجيش من
+                    // ArmyService، والجواهر من وثيقة اللاعب.
                     children: [
-                      Consumer<ClanService>(
-                        builder: (context, clan, child) {
-                          return _buildStatCard('القوة', clan.power.toString(), Icons.bolt, AppTheme.neonCyan);
-                        },
-                      ),
-                      _buildStatCard('الأراضي المحتلة', '0', Icons.map, AppTheme.cyberRed),
-                      _buildStatCard('السمعة', '+45', Icons.star, Colors.amber),
-                      _buildStatCard('المسافة', '5,364 كم', Icons.directions_run, Colors.greenAccent),
+                      _buildStatCard('مركز القيادة', 'مستوى ${context.watch<PlayerBaseService>().hqLevel}',
+                          Icons.location_city, AppTheme.neonCyan),
+                      Builder(builder: (context) {
+                        final base = context.watch<PlayerBaseService>();
+                        final defs = context.watch<ResourceService>().config?.buildings ?? const [];
+                        final built = defs.where((d) => base.buildingLevel(d.id) > 0).length;
+                        return _buildStatCard('المباني', '$built من ${defs.length}', Icons.apartment, Colors.greenAccent);
+                      }),
+                      Builder(builder: (context) {
+                        final units = context.watch<ArmyService>().unitsAt(DateTime.now());
+                        final total = units.values.fold<int>(0, (a, b) => a + b);
+                        return _buildStatCard('الجيش', '$total', Icons.groups_2, AppTheme.cyberRed);
+                      }),
+                      _buildStatCard('الجواهر', '${context.watch<ClanService>().gems}', Icons.diamond,
+                          const Color(0xFFB47CFF)),
                     ],
                   ),
                 ),

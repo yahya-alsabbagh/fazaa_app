@@ -81,6 +81,66 @@ class HqUpgradeFormula {
   }
 }
 
+/// إنتاج مبنى (`buildings.<id>.production`) — نفس productionSpec و
+/// accruedProduction بـfunctions/game_rules.js.
+class ProductionDef {
+  final String output;
+  final double baseRatePerHour;
+  final double rateGrowth;
+  final double capacityHours;
+
+  /// كمية كل مورد مدخل لكل وحدة ناتجة.
+  final Map<String, double> inputs;
+
+  const ProductionDef({
+    required this.output,
+    required this.baseRatePerHour,
+    required this.rateGrowth,
+    required this.capacityHours,
+    required this.inputs,
+  });
+
+  static ProductionDef? fromConfig(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    final output = m?['output'] as String?;
+    final rate = m?['baseRatePerHour'] as num?;
+    final growth = m?['rateGrowth'] as num?;
+    final cap = m?['capacityHours'] as num?;
+    if (m == null || output == null || rate == null || growth == null || cap == null) return null;
+    final inputs = <String, double>{};
+    ((m['inputs'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {
+      if (v is num && v > 0) inputs[k] = v.toDouble();
+    });
+    return ProductionDef(
+      output: output,
+      baseRatePerHour: rate.toDouble(),
+      rateGrowth: growth.toDouble(),
+      capacityHours: cap.toDouble(),
+      inputs: inputs,
+    );
+  }
+
+  double ratePerHour(int level) => level < 1 ? 0 : baseRatePerHour * math.pow(rateGrowth, level - 1);
+
+  /// أقصى ما يتجمّع بالمبنى بمستوى معيّن.
+  int capacity(int level) => (ratePerHour(level) * capacityHours).floor();
+
+  /// المتجمّع الآن من [since] (بعد قص السعة).
+  int accrued(int level, DateTime? since, DateTime now) {
+    if (since == null || level < 1 || !now.isAfter(since)) return 0;
+    final cap = Duration(milliseconds: (capacityHours * 3600000).round());
+    final from = now.difference(since) > cap ? now.subtract(cap) : since;
+    return (now.difference(from).inMilliseconds / 3600000 * ratePerHour(level)).floor();
+  }
+
+  /// كم يتحول فعلاً حسب المدخلات الموجودة عند اللاعب.
+  int collectable(int accrued, int Function(String resource) balance) {
+    var amount = accrued;
+    inputs.forEach((resource, perUnit) => amount = math.min(amount, (balance(resource) / perUnit).floor()));
+    return amount;
+  }
+}
+
 /// تعريف مبنى من `buildings.<id>` بالإعدادات.
 class BuildingDef {
   final String id;
@@ -105,6 +165,13 @@ class BuildingDef {
   /// بـ`buildingGrowth`). المستوى اللي ما بالجدول ياخذ المعادلة.
   final Map<int, double> timeTable;
 
+  /// مضاعف كلفة كل مستوى نسبة للمستوى 1 (`costMultiplierTable.level<n>`).
+  /// المستوى اللي ما بالجدول ياخذ معادلة `costGrowth`.
+  final Map<int, double> costMultipliers;
+
+  /// إنتاج المبنى لو هو مبنى إنتاج.
+  final ProductionDef? production;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -120,6 +187,8 @@ class BuildingDef {
     required this.trainingSpeedBonusPerLevel,
     this.baseSlot,
     this.timeTable = const {},
+    this.costMultipliers = const {},
+    this.production,
   });
 
   /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
@@ -130,7 +199,9 @@ class BuildingDef {
 
   /// المستوى 1 = البناء نفسه بالكلفة الأساسية.
   UpgradeSpec specFor(int targetLevel) => UpgradeSpec(
-        _scaleCost(baseCost, costGrowth, targetLevel - 1),
+        costMultipliers.containsKey(targetLevel)
+            ? _scaleCost(baseCost, costMultipliers[targetLevel]!, 1)
+            : _scaleCost(baseCost, costGrowth, targetLevel - 1),
         timeTable[targetLevel] ?? _scaleMinutes(baseTimeMinutes, timeGrowth, targetLevel - 1),
       );
 
@@ -142,6 +213,7 @@ class BuildingDef {
     if (growth == null || raw == null) return const [];
     final globalMax = (growth['maxLevel'] as num).toInt();
     final globalTable = _parseTimeTable(growth['timeTableMinutes']);
+    final globalCost = _parseTimeTable(growth['costMultiplierTable']);
     final defs = <BuildingDef>[];
     raw.forEach((id, value) {
       final d = (value as Map?)?.cast<String, dynamic>();
@@ -164,6 +236,8 @@ class BuildingDef {
         trainingSpeedBonusPerLevel: (d['trainingSpeedBonusPerLevel'] as num?)?.toDouble() ?? 0,
         baseSlot: (d['baseSlot'] as num?)?.toInt(),
         timeTable: {...globalTable, ..._parseTimeTable(d['timeTableMinutes'])},
+        costMultipliers: {...globalCost, ..._parseTimeTable(d['costMultiplierTable'])},
+        production: ProductionDef.fromConfig(d['production']),
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
@@ -171,7 +245,7 @@ class BuildingDef {
   }
 }
 
-/// `{level<n>: دقائق}` → `{n: دقائق}`، نفس مفاتيح السيرفر.
+/// `{level<n>: رقم}` → `{n: رقم}`، نفس مفاتيح السيرفر (جداول الوقت والكلفة).
 Map<int, double> _parseTimeTable(Object? raw) {
   final table = <int, double>{};
   ((raw as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {

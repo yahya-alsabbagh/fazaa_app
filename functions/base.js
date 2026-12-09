@@ -14,7 +14,63 @@ const {
   reserveBuilder,
   assertAffordable,
   deductionPatch,
+  requireConfig,
 } = require("./game_rules");
+const { encodeGeohash, geohashNeighborhood, distanceMeters } = require("./geo");
+
+// ── placeBase ────────────────────────────────────────────────────
+// تثبيت القاعدة لأول مرة (المواصفات 9.2). السيرفر يكتبها حتى يضمن:
+// قاعدة وحدة لكل لاعب، والحد الأدنى بين القواعد (`baseMinDistanceMeters`)،
+// وحقل `gh5` الصحيح اللي تنقرا بيه القواعد القريبة على الخريطة.
+exports.placeBase = gameCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
+  }
+  const uid = context.auth.uid;
+  const lat = Number(data?.lat);
+  const lng = Number(data?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw new functions.https.HttpsError("invalid-argument", "موقع غير صالح");
+  }
+  const playerName = String(data?.playerName || "").trim().slice(0, 30) || "لاعب";
+  const db = admin.firestore();
+  const config = await getGameCoreConfig();
+  const minDistance = requireConfig(config.baseMinDistanceMeters, "baseMinDistanceMeters");
+  const baseRef = db.collection("playerBases").doc(uid);
+
+  const nearby = await db.collection("playerBases")
+    .where("gh5", "in", geohashNeighborhood(lat, lng))
+    .get();
+  for (const doc of nearby.docs) {
+    if (doc.id === uid) continue;
+    const other = doc.data();
+    const d = distanceMeters(lat, lng, other.lat, other.lng);
+    if (d < minDistance) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        `قريب جداً من قاعدة لاعب آخر (${Math.round(d)}م). الحد الأدنى ${minDistance}م.`
+      );
+    }
+  }
+
+  try {
+    await baseRef.create({
+      ownerId: uid,
+      lat,
+      lng,
+      gh5: encodeGeohash(lat, lng),
+      playerName,
+      hqLevel: 1,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    if (e.code === 6) {
+      throw new functions.https.HttpsError("already-exists", "لديك قاعدة بالفعل.");
+    }
+    throw e;
+  }
+  return { ok: true };
+});
 
 // ── startHqUpgrade ───────────────────────────────────────────────
 exports.startHqUpgrade = gameCall(async (data, context) => {
