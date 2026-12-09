@@ -72,6 +72,62 @@ class BuildingUpgradeState {
   }
 }
 
+/// برج على السور (`towers.<slot>`): قيد البناء حتى [completeAt].
+class TowerState {
+  final String type;
+  final DateTime startedAt;
+  final DateTime completeAt;
+
+  const TowerState({required this.type, required this.startedAt, required this.completeAt});
+
+  bool get isBuilt => !DateTime.now().isBefore(completeAt);
+
+  static TowerState? fromMap(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    final type = m?['type'] as String?;
+    final complete = (m?['completeAt'] as num?)?.toInt();
+    if (type == null || complete == null) return null;
+    final started = (m?['startedAt'] as num?)?.toInt() ?? complete;
+    return TowerState(
+      type: type,
+      startedAt: DateTime.fromMillisecondsSinceEpoch(started),
+      completeAt: DateTime.fromMillisecondsSinceEpoch(complete),
+    );
+  }
+}
+
+/// تطوير تقنية نوع برج جارٍ (`towerTechUpgrade`).
+class TowerTechUpgrade {
+  final String towerId;
+  final int targetLevel;
+  final DateTime startedAt;
+  final DateTime completeAt;
+
+  const TowerTechUpgrade({
+    required this.towerId,
+    required this.targetLevel,
+    required this.startedAt,
+    required this.completeAt,
+  });
+
+  bool get isReady => !DateTime.now().isBefore(completeAt);
+
+  static TowerTechUpgrade? fromMap(Object? raw) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    final id = m?['towerId'] as String?;
+    final target = (m?['targetLevel'] as num?)?.toInt();
+    final started = (m?['startedAt'] as num?)?.toInt();
+    final complete = (m?['completeAt'] as num?)?.toInt();
+    if (id == null || target == null || started == null || complete == null) return null;
+    return TowerTechUpgrade(
+      towerId: id,
+      targetLevel: target,
+      startedAt: DateTime.fromMillisecondsSinceEpoch(started),
+      completeAt: DateTime.fromMillisecondsSinceEpoch(complete),
+    );
+  }
+}
+
 /// Manages the player's single main base (Layer A — القاعدة الرئيسية).
 ///
 /// One base per player, registered once as a free `{lat, lng}` coordinate
@@ -96,6 +152,13 @@ class PlayerBaseService extends ChangeNotifier {
   // آخر وقت تجمّع بيه إنتاج كل مبنى (`productionAt.<id>`، ملي ثانية).
   Map<String, int> _productionAt = const {};
 
+  // الأبراج وتقنيتها، والعرض الفوري لبناء برج أو تطوير تقنية قبل رد السيرفر.
+  Map<String, TowerState> _towers = const {};
+  Map<String, int> _towerTech = const {};
+  TowerTechUpgrade? _towerTechUpgrade;
+  final Map<String, TowerState> _pendingTowers = {};
+  TowerTechUpgrade? _pendingTech;
+
   String? _currentUid;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myBaseSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _nearbySub;
@@ -109,6 +172,23 @@ class PlayerBaseService extends ChangeNotifier {
   int get hqLevel => _hqLevel;
   HqUpgradeState? get hqUpgrade => _hqUpgrade ?? _pendingHq;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
+
+  /// البرج في الموقع [slot] (قيد البناء أو مبني)، أو null إن كان فارغاً.
+  TowerState? towerAt(int slot) => _towers['$slot'] ?? _pendingTowers['$slot'];
+
+  /// مستوى تقنية نوع البرج الآن، شاملاً أي تطوير انتهى وقته.
+  int towerTechLevel(String towerId) {
+    final up = towerTechUpgrade(includeReady: true);
+    if (up != null && up.towerId == towerId && up.isReady) return up.targetLevel;
+    return _towerTech[towerId] ?? 1;
+  }
+
+  /// تطوير التقنية الجاري، أو null إن لم يوجد (أو انتهى وقته).
+  TowerTechUpgrade? towerTechUpgrade({bool includeReady = false}) {
+    final up = _towerTechUpgrade ?? _pendingTech;
+    if (up == null) return null;
+    return includeReady || !up.isReady ? up : null;
+  }
 
   /// آخر وقت تجمّع بيه إنتاج المبنى (null = ما بدى ينتج بعد).
   DateTime? productionSince(String id) {
@@ -134,7 +214,11 @@ class PlayerBaseService extends ChangeNotifier {
     final ids = {..._buildingUpgrades.keys, ..._pendingBuildings.keys};
     final buildings = ids.where((id) => buildingUpgrade(id) != null).length;
     final hq = hqUpgrade;
-    return buildings + (hq != null && !hq.isReady ? 1 : 0);
+    final towers = {..._towers.keys, ..._pendingTowers.keys}.where((k) {
+      final t = _towers[k] ?? _pendingTowers[k];
+      return t != null && !t.isBuilt;
+    }).length;
+    return buildings + towers + (hq != null && !hq.isReady ? 1 : 0);
   }
 
   void init() {
@@ -144,6 +228,11 @@ class PlayerBaseService extends ChangeNotifier {
       _nearbySub = null;
       _nearbyCells = const [];
       _productionAt = const {};
+      _towers = const {};
+      _towerTech = const {};
+      _towerTechUpgrade = null;
+      _pendingTowers.clear();
+      _pendingTech = null;
       _hqUpgradeCompletionTimer?.cancel();
       _hqUpgradeCompletionTimer = null;
       _otherBases.clear();
@@ -256,6 +345,25 @@ class PlayerBaseService extends ChangeNotifier {
       if (value is num) production[id] = value.toInt();
     });
 
+    final towers = <String, TowerState>{};
+    ((data['towers'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((slot, value) {
+      final t = TowerState.fromMap(value);
+      if (t != null) towers[slot] = t;
+    });
+    final towerTech = <String, int>{};
+    ((data['towerTech'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((id, value) {
+      if (value is num) towerTech[id] = value.toInt();
+    });
+    _towers = towers;
+    _towerTech = towerTech;
+    _towerTechUpgrade = TowerTechUpgrade.fromMap(data['towerTechUpgrade']);
+    _pendingTowers.removeWhere((slot, _) => towers.containsKey(slot));
+    final pendingTech = _pendingTech;
+    if (pendingTech != null &&
+        (_towerTechUpgrade != null || (towerTech[pendingTech.towerId] ?? 1) >= pendingTech.targetLevel)) {
+      _pendingTech = null;
+    }
+
     _hasBase = true;
     _myBase = LatLng(lat, lng);
     _hqLevel = hqLevel;
@@ -335,6 +443,41 @@ class PlayerBaseService extends ChangeNotifier {
     } else {
       Future<void>.delayed(const Duration(seconds: 10), apply);
     }
+  }
+
+  /// يبني برجاً من نوع [towerId] في الموقع [slot]. يرجع null بالنجاح أو رسالة الخطأ.
+  Future<String?> buildTower(int slot, String towerId, {Duration? expected}) async {
+    TowerState? pending;
+    if (expected != null) {
+      final now = DateTime.now();
+      pending = _pendingTowers['$slot'] = TowerState(type: towerId, startedAt: now, completeAt: now.add(expected));
+      notifyListeners();
+    }
+    final error = await _call('buildTower', {'slot': slot, 'towerId': towerId}, 'تعذّر بناء البرج');
+    _settlePending(error, () {
+      if (identical(_pendingTowers['$slot'], pending)) _pendingTowers.remove('$slot');
+    });
+    return error;
+  }
+
+  /// يطوّر مستوى تقنية نوع برج في مسبك الدفاعات.
+  Future<String?> startTowerTech(String towerId, {Duration? expected}) async {
+    TowerTechUpgrade? pending;
+    if (expected != null) {
+      final now = DateTime.now();
+      pending = _pendingTech = TowerTechUpgrade(
+        towerId: towerId,
+        targetLevel: towerTechLevel(towerId) + 1,
+        startedAt: now,
+        completeAt: now.add(expected),
+      );
+      notifyListeners();
+    }
+    final error = await _call('startTowerTech', {'towerId': towerId}, 'تعذّر بدء التطوير');
+    _settlePending(error, () {
+      if (identical(_pendingTech, pending)) _pendingTech = null;
+    });
+    return error;
   }
 
   /// يجمع إنتاج مبنى (محطة الطاقة، المصهر...). يرجع null بالنجاح أو رسالة

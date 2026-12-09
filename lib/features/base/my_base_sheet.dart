@@ -11,6 +11,7 @@ import '../../core/services/resource_service.dart';
 import '../../core/theme/app_theme.dart';
 import 'barracks_sheet.dart';
 import 'base_ui.dart';
+import 'tower_sheet.dart';
 
 /// يفتح ورقة "قاعدتي". بدون [focus]: مركز القيادة + كل المباني المعرّفة
 /// بالإعدادات. مع [focus] (`'hq'` أو معرّف مبنى): بطاقة هذا المبنى بس، وهي
@@ -493,6 +494,22 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
           ],
           const SizedBox(height: 12),
           body,
+          if (def.id == kFoundryId && level > 0) ...[
+            const SizedBox(height: 8),
+            Text('مواقع الأبراج المفتوحة: ${def.towerSlots[level] ?? 0} من 12'
+                '${next <= def.maxLevel && (def.towerSlots[next] ?? 0) > (def.towerSlots[level] ?? 0) ? '  ←  ${def.towerSlots[next]} بالمستوى $next' : ''}',
+                style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => showTowerTechSheet(context),
+              icon: const Icon(Icons.shield, size: 18),
+              label: const Text('تقنية الأبراج'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.neonCyan,
+                side: const BorderSide(color: AppTheme.neonCyan),
+              ),
+            ),
+          ],
           if (trains && level > 0) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(

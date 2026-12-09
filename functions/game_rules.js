@@ -138,8 +138,29 @@ function settleBase(base, now) {
     }
   }
 
-  const activeConstructions = Object.keys(upgrades).length + (hqUpgrade ? 1 : 0);
-  return { hqLevel, hqUpgrade, buildings, upgrades, activeConstructions, patch };
+  // الأبراج (المواصفات 5): `towers.<slot>` = {type, completeAt}. البرج قيد
+  // البناء حتى completeAt، ويشغل عاملاً حتى ذلك الحين.
+  const towers = {};
+  let towersBuilding = 0;
+  for (const [slot, t] of Object.entries(base.towers || {})) {
+    towers[slot] = { ...t };
+    if (now < (t.completeAt || 0)) towersBuilding++;
+  }
+
+  // تقنية الأبراج (المواصفات 6.2): مستوى لكل نوع، وتطوير واحد في الوقت نفسه.
+  const towerTech = { ...(base.towerTech || {}) };
+  let towerTechUpgrade = base.towerTechUpgrade || null;
+  if (towerTechUpgrade && now >= towerTechUpgrade.completeAt) {
+    towerTech[towerTechUpgrade.towerId] = towerTechUpgrade.targetLevel;
+    patch[`towerTech.${towerTechUpgrade.towerId}`] = towerTechUpgrade.targetLevel;
+    patch.towerTechUpgrade = admin.firestore.FieldValue.delete();
+    towerTechUpgrade = null;
+  }
+
+  const activeConstructions = Object.keys(upgrades).length + (hqUpgrade ? 1 : 0) + towersBuilding;
+  return {
+    hqLevel, hqUpgrade, buildings, upgrades, towers, towerTech, towerTechUpgrade, activeConstructions, patch,
+  };
 }
 
 // ── عمّال البناء (المواصفات 17.1) ────────────────────────────────

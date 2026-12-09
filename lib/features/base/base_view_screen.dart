@@ -13,6 +13,7 @@ import '../../core/services/resource_service.dart';
 import '../../core/theme/app_theme.dart';
 import 'base_ui.dart';
 import 'my_base_sheet.dart';
+import 'tower_sheet.dart';
 
 /// يفتح شاشة القاعدة: أرض القاعدة، ومركز القيادة بالوسط، وكل مبنى بمكانه.
 void openBaseView(BuildContext context) {
@@ -47,6 +48,26 @@ const List<Offset> _kBuildingSlots = [
   Offset(0.5, 0.2),
   Offset(0.5, 0.725),
 ];
+
+/// مواقع الأبراج الـ12 على سور الأرض (نسبة من العرض والارتفاع)، مرتبة حسب
+/// ترتيب فتحها في مسبك الدفاعات: الموقع 0 يُفتح أولاً. مرتبطة برسمة الأرض.
+const List<Offset> kTowerSlots = [
+  Offset(0.498, 0.073), // منتصف الأعلى
+  Offset(0.501, 0.840), // منتصف الأسفل
+  Offset(0.339, 0.083), // الأعلى يساراً
+  Offset(0.658, 0.083), // الأعلى يميناً
+  Offset(0.339, 0.825), // الأسفل يساراً
+  Offset(0.658, 0.825), // الأسفل يميناً
+  // المواقع التالية قرب حافة الرسمة، وعلى الهاتف قد تحتاج تحريكاً حتى تظهر،
+  // لذلك تُفتح بعد المواقع الظاهرة.
+  Offset(0.182, 0.220), // الزاوية العليا اليسرى
+  Offset(0.814, 0.220), // الزاوية العليا اليمنى
+  Offset(0.173, 0.688), // الزاوية السفلى اليسرى
+  Offset(0.827, 0.688), // الزاوية السفلى اليمنى
+  Offset(0.091, 0.444), // منتصف اليسار
+  Offset(0.908, 0.444), // منتصف اليمين
+];
+const double _kTowerMarkerSize = 0.05;
 
 /// عرض منطقة المبنى ولوحة اسمه كنسبة من حجم المبنى، حتى الاسم ما ينقص.
 const double _kTileWidthFactor = 1.8;
@@ -226,6 +247,28 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
           ),
         ));
       });
+    }
+
+    if (config != null && config.towerTech != null) {
+      final unlocked = unlockedTowerSlots(config, base);
+      final markerSize = width * _kTowerMarkerSize;
+      for (var i = 0; i < kTowerSlots.length; i++) {
+        final tower = base.towerAt(i);
+        final def = tower == null ? null : config.towers.where((t) => t.id == tower.type).firstOrNull;
+        children.add(Positioned(
+          left: ox + kTowerSlots[i].dx * width - markerSize,
+          top: oy + kTowerSlots[i].dy * height - markerSize / 2,
+          width: markerSize * 2,
+          child: _TowerMarker(
+            size: markerSize,
+            locked: tower == null && i >= unlocked,
+            tower: tower,
+            icon: def == null ? null : towerIcon(def.icon),
+            techLevel: def == null ? null : base.towerTechLevel(def.id),
+            onTap: () => showTowerSheet(context, i),
+          ),
+        ));
+      }
     }
 
     final hqSize = width * _kHqSize;
@@ -466,6 +509,70 @@ class _BuildingTile extends StatelessWidget {
             progress: building ? _progress(upgrade!.startedAt, upgrade!.completeAt) : null,
             remaining: upgrade?.completeAt.difference(DateTime.now()),
           )),
+        ],
+      ),
+    );
+  }
+}
+
+/// علامة موقع برج على السور: قفل، أو "+" للبناء، أو برج قيد البناء، أو برج
+/// مبني بأيقونة نوعه ومستوى تقنيته. الرسمة نفسها فيها البرج، والعلامة فوقه.
+class _TowerMarker extends StatelessWidget {
+  final double size;
+  final bool locked;
+  final TowerState? tower;
+  final IconData? icon;
+  final int? techLevel;
+  final VoidCallback onTap;
+
+  const _TowerMarker({
+    required this.size,
+    required this.locked,
+    required this.tower,
+    required this.icon,
+    required this.techLevel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tower;
+    final building = t != null && !t.isBuilt;
+    final (IconData glyph, Color color) = locked
+        ? (Icons.lock, Colors.white54)
+        : t == null
+            ? (Icons.add, AppTheme.neonCyan)
+            : building
+                ? (Icons.construction, Colors.orangeAccent)
+                : (icon ?? Icons.cell_tower, AppTheme.neonCyan);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.black.withValues(alpha: locked ? 0.45 : 0.7),
+              border: Border.all(color: color, width: 1.5),
+              boxShadow: locked ? null : [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 6)],
+            ),
+            child: Icon(glyph, color: color, size: size * 0.6),
+          ),
+          if (building)
+            Text(formatDuration(t.completeAt.difference(DateTime.now())),
+                style: const TextStyle(color: Colors.orangeAccent, fontSize: 9.5, fontWeight: FontWeight.bold))
+          else if (t != null && techLevel != null)
+            Container(
+              margin: const EdgeInsets.only(top: 1),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(6)),
+              child: Text('$techLevel',
+                  style: const TextStyle(color: AppTheme.neonCyan, fontSize: 9.5, fontWeight: FontWeight.bold)),
+            ),
         ],
       ),
     );

@@ -40,3 +40,6 @@ Object.assign(exports, require("./army"));
 
 // مباني الإنتاج (محطة الطاقة، المصهر). راجع production.js
 Object.assign(exports, require("./production"));
+
+// الأبراج الدفاعية وتقنيتها. راجع towers.js
+Object.assign(exports, require("./towers"));
