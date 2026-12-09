@@ -201,9 +201,13 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
 
     if (config != null) {
       final slots = _assignSlots(config.buildings);
+      final now = DateTime.now();
       slots.forEach((slot, def) {
         final size = width * _kBuildingSize;
         final center = _kBuildingSlots[slot];
+        final level = base.buildingLevel(def.id);
+        final production = def.production;
+        final ready = production == null ? 0 : production.accrued(level, base.productionSince(def.id), now);
         children.add(Positioned(
           left: ox + center.dx * width - size * _kTileWidthFactor / 2,
           top: oy + center.dy * height - size / 2,
@@ -211,7 +215,10 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
           child: _BuildingTile(
             def: def,
             size: size,
-            level: base.buildingLevel(def.id),
+            level: level,
+            ready: ready,
+            full: production != null && level > 0 && ready >= production.capacity(level),
+            onCollect: () => _collect(def, ready),
             upgrade: base.buildingUpgrade(def.id),
             locked: base.hqLevel < def.unlockHqLevel,
             tagScale: tagScale,
@@ -257,6 +264,32 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
     );
   }
 
+  /// ضغطة على فقاعة الإنتاج فوك المبنى: تجمع بدون ما تفتح ورقته.
+  Future<void> _collect(BuildingDef def, int ready) async {
+    final p = def.production;
+    if (p == null) return;
+    final clan = context.read<ClanService>();
+    final config = context.read<ResourceService>().config;
+    final collectable = p.collectable(ready, (r) => balanceOf(clan, r));
+    final messenger = ScaffoldMessenger.of(context);
+    void show(String text, bool error) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(text, textAlign: TextAlign.center),
+        backgroundColor: error ? AppTheme.cyberRed : Colors.green.shade700,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ));
+    if (collectable < 1) {
+      final missing = p.inputs.keys.where((r) => balanceOf(clan, r) < p.inputs[r]!).map((r) => config?.resourceName(r) ?? r);
+      show('ينقصك ${missing.join(' و')} حتى تجمع إنتاج ${def.displayName}', true);
+      return;
+    }
+    show('+$collectable ${config?.resourceName(p.output) ?? p.output}', false);
+    final error = await context.read<PlayerBaseService>().collectProduction(def.id, partial: collectable < ready);
+    if (error != null && mounted) show(error, true);
+  }
+
   Widget _hud(BuildContext context, PlayerBaseService base, GameConfigModel? config, ClanService clan) {
     final slots = config == null
         ? 0
@@ -272,21 +305,29 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text('قاعدتي',
-                  style: TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 18)),
+            Row(
+              children: [
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('قاعدتي',
+                      style: TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 18)),
+                ),
+                const Icon(Icons.diamond, size: 16, color: Color(0xFFB47CFF)),
+                const SizedBox(width: 3),
+                Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                const SizedBox(width: 12),
+                Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
+                const SizedBox(width: 4),
+                Text('$busy/$slots', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                const SizedBox(width: 10),
+              ],
             ),
-            const Icon(Icons.diamond, size: 16, color: Color(0xFFB47CFF)),
-            const SizedBox(width: 3),
-            Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 13)),
-            const SizedBox(width: 12),
-            Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
-            const SizedBox(width: 4),
-            Text('$busy/$slots', style: const TextStyle(color: Colors.white, fontSize: 13)),
-            const SizedBox(width: 10),
+            const SizedBox(height: 4),
+            ResourceBar(clan: clan),
+            const SizedBox(height: 2),
           ],
         ),
       ),
@@ -354,6 +395,11 @@ class _BuildingTile extends StatelessWidget {
   final BuildingDef def;
   final double size;
   final int level;
+
+  /// إنتاج متجمّع جاهز للجمع (0 = ماكو فقاعة)، و[full] = المخزن مليان.
+  final int ready;
+  final bool full;
+  final VoidCallback onCollect;
   final BuildingUpgradeState? upgrade;
   final bool locked;
   final double tagScale;
@@ -363,6 +409,9 @@ class _BuildingTile extends StatelessWidget {
     required this.def,
     required this.size,
     required this.level,
+    required this.ready,
+    required this.full,
+    required this.onCollect,
     required this.upgrade,
     required this.locked,
     required this.tagScale,
@@ -372,6 +421,7 @@ class _BuildingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final building = upgrade != null;
+    final output = def.production?.output;
     final art = level > 0 ? _BuildingArt.pathFor(def.icon, level) : null;
     final state = locked
         ? _PlotState.locked
@@ -390,9 +440,23 @@ class _BuildingTile extends StatelessWidget {
           SizedBox(
             width: size,
             height: size,
-            child: art != null && !building
-                ? Image.asset(art, fit: BoxFit.contain)
-                : _PlotGraphic(state: state, icon: buildingIcon(def.icon), size: size),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: art != null && !building
+                      ? Image.asset(art, fit: BoxFit.contain)
+                      : _PlotGraphic(state: state, icon: buildingIcon(def.icon), size: size),
+                ),
+                if (output != null && ready > 0)
+                  Positioned(
+                    top: -size * 0.12,
+                    left: 0,
+                    right: 0,
+                    child: Center(child: _ProductionBubble(resource: output, amount: ready, full: full, onTap: onCollect)),
+                  ),
+              ],
+            ),
           ),
           _tagUnder(size, tagScale, _NameTag(
             name: def.displayName,
@@ -403,6 +467,41 @@ class _BuildingTile extends StatelessWidget {
             remaining: upgrade?.completeAt.difference(DateTime.now()),
           )),
         ],
+      ),
+    );
+  }
+}
+
+/// فقاعة فوك مبنى الإنتاج: المورد والكمية المتجمّعة، وضغطة وحدة تجمعها.
+class _ProductionBubble extends StatelessWidget {
+  final String resource;
+  final int amount;
+  final bool full;
+  final VoidCallback onTap;
+
+  const _ProductionBubble({required this.resource, required this.amount, required this.full, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = full ? Colors.orangeAccent : Colors.greenAccent;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color, width: 1.5),
+          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 8)],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ResourceIcon(resource, size: 16),
+            const SizedBox(width: 4),
+            Text(compactNumber(amount), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
+          ],
+        ),
       ),
     );
   }

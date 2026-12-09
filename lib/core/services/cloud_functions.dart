@@ -26,6 +26,7 @@ class FunctionsWarmer {
     'sendConvoy',
     'collectConvoy',
     'harvestResource',
+    'collectProduction',
   ];
   static const _interval = Duration(minutes: 7);
 

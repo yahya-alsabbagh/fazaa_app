@@ -8,6 +8,7 @@ const { gameCall } = require("./region");
 const admin = require("firebase-admin");
 const h3 = require("h3-js");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
+const { requireConfig } = require("./game_rules");
 
 // ── التوليد الحتمي لحقول الموارد ────────────────────────────────
 // نظير حرفي لـ lib/core/utils/resource_field_generator.dart — أي تعديل هنا
@@ -76,9 +77,14 @@ function getBaghdadDayKey(date = new Date()) {
 // حساب الكمية النهائية — نفس السلسلة لكل من الحصاد بالحضور (لاحقاً) والعربة.
 // [مضاعف المستوى] × [بونص الموطن المحلي] × [الحصاد الحرج]، والعربة تضرب
 // النتيجة بـconvoyValueRatio كخطوة أخيرة منفصلة (وليس جزءاً من هذه الدالة).
-function computeHarvestQuantity(config, resourceType, playerLevel, isWithinHomeland) {
+// مضاعف الحصاد يكبر ويّه مستوى مركز القيادة: `harvestLevelGrowth`^(المستوى − 1).
+function harvestLevelMultiplier(config, hqLevel) {
+  return Math.pow(requireConfig(config.harvestLevelGrowth, "harvestLevelGrowth"), Math.max(0, hqLevel - 1));
+}
+
+function computeHarvestQuantity(config, resourceType, hqLevel, isWithinHomeland) {
   const base = config.resourceBaseQuantity[resourceType];
-  const levelMult = 1 + config.levelQuantityMultiplierPerLevel * (playerLevel - 1);
+  const levelMult = harvestLevelMultiplier(config, hqLevel);
   const homelandMult = isWithinHomeland ? 1 + config.homelandBonusPercent : 1;
 
   // فرصتان منفصلتان لا تتراكمان (المستند §3): كل فرصة يجب أن تحتفظ باحتمالها
@@ -233,12 +239,11 @@ exports.collectConvoy = gameCall(async (data, context) => {
   const convoyRef = db.collection("convoys").doc(convoyId);
   const userRef = db.collection("users").doc(uid);
 
-  // أربع قراءات مستقلة تماماً — بالتوازي بدل التسلسل (نفس أسلوب sendConvoy)
+  // ثلاث قراءات مستقلة تماماً — بالتوازي بدل التسلسل (نفس أسلوب sendConvoy)
   // لتقليل زمن الانتظار قبل تسليم المورد فور دخول العربة للقاعدة.
-  const [convoySnap, config, userSnap, baseSnap] = await Promise.all([
+  const [convoySnap, config, baseSnap] = await Promise.all([
     convoyRef.get(),
     getGameCoreConfig(),
-    userRef.get(),
     db.collection("playerBases").doc(uid).get(),
   ]);
 
@@ -257,7 +262,7 @@ exports.collectConvoy = gameCall(async (data, context) => {
     });
   }
 
-  const playerLevel = userSnap.exists ? (userSnap.data().level || 1) : 1;
+  const playerLevel = baseSnap.exists ? (baseSnap.data().hqLevel || 1) : 1;
 
   let isWithinHomeland = false;
   if (baseSnap.exists) {
@@ -324,9 +329,8 @@ exports.harvestResource = gameCall(async (data, context) => {
   const counterRef = userRef.collection("dailyCounters").doc(todayKey);
   const harvestStateRef = userRef.collection("private").doc("harvestState");
 
-  const [config, userSnap, baseSnap, counterSnap, harvestStateSnap] = await Promise.all([
+  const [config, baseSnap, counterSnap, harvestStateSnap] = await Promise.all([
     getGameCoreConfig(),
-    userRef.get(),
     db.collection("playerBases").doc(uid).get(),
     counterRef.get(),
     harvestStateRef.get(),
@@ -365,7 +369,7 @@ exports.harvestResource = gameCall(async (data, context) => {
     }
   }
 
-  const playerLevel = userSnap.exists ? (userSnap.data().level || 1) : 1;
+  const playerLevel = baseSnap.exists ? (baseSnap.data().hqLevel || 1) : 1;
   let isWithinHomeland = false;
   if (baseSnap.exists) {
     const base = baseSnap.data();

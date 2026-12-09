@@ -297,6 +297,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   /// مزامنة، والسيرفر يعيد حساب نفس الدالة عند إرسال عربة (راجع
   /// resource_field_generator.dart ونظيره بـfunctions/resources.js).
   void _recomputeVisibleFields(LatLng center, double zoom) {
+    context.read<PlayerBaseService>().setViewCenter(center);
     final config = context.read<ResourceService>().config;
     if (config == null) return; // الإعدادات لم تصل بعد — ستُعاد المحاولة
 

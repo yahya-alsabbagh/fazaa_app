@@ -78,6 +78,8 @@ exports.startBuildingUpgrade = gameCall(async (data, context) => {
     tx.update(baseRef, {
       ...state.patch,
       [`buildingUpgrades.${buildingId}`]: { targetLevel, startedAt: now, completeAt },
+      // مبنى الإنتاج يبدي ينتج أول ما يخلص بناؤه.
+      ...(targetLevel === 1 && def.production ? { [`productionAt.${buildingId}`]: completeAt } : {}),
     });
 
     return { buildingId, targetLevel, completeAt, trialActivated: builder.trialActivated };

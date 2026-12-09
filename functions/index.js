@@ -37,3 +37,6 @@ Object.assign(exports, require("./buildings"));
 
 // تدريب القوات. راجع army.js
 Object.assign(exports, require("./army"));
+
+// مباني الإنتاج (محطة الطاقة، المصهر). راجع production.js
+Object.assign(exports, require("./production"));

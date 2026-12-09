@@ -92,6 +92,8 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(context, base, config, clan),
+                  const SizedBox(height: 10),
+                  ResourceBar(clan: clan),
                   const SizedBox(height: 14),
                   if (_message != null) SheetMessage(text: _message!, isError: _messageIsError),
                   ..._cards(base, config, clan),
@@ -329,6 +331,106 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     );
   }
 
+  String _rate(double perHour) => perHour >= 100 ? perHour.round().toString() : perHour.toStringAsFixed(1);
+
+  /// لوحة مبنى الإنتاج: المعدل والمدخلات، والمتجمّع وزر الجمع.
+  Widget _productionPanel(BuildingDef def, ProductionDef p, int level, PlayerBaseService base,
+      GameConfigModel config, ClanService clan) {
+    final out = config.resourceName(p.output);
+    final inputs = p.inputs.entries
+        .map((e) => '${e.value % 1 == 0 ? e.value.toInt() : e.value} ${config.resourceName(e.key)}')
+        .join(' + ');
+    final next = level + 1;
+    final rateLine = level == 0
+        ? 'ينتج ${_rate(p.ratePerHour(1))} $out بالساعة'
+        : 'ينتج ${_rate(p.ratePerHour(level))} $out بالساعة'
+            '${next <= def.maxLevel ? '  ←  ${_rate(p.ratePerHour(next))} بالمستوى $next' : ''}';
+
+    final children = <Widget>[
+      Row(
+        children: [
+          ResourceIcon(p.output, size: 16),
+          const SizedBox(width: 6),
+          Expanded(child: Text(rateLine, style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5))),
+        ],
+      ),
+      if (inputs.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text('كل 1 $out يحتاج $inputs، وتنخصم لما تجمع',
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: 11.5)),
+        ),
+    ];
+
+    if (level > 0) {
+      final now = DateTime.now();
+      final accrued = p.accrued(level, base.productionSince(def.id), now);
+      final cap = p.capacity(level);
+      final collectable = p.collectable(accrued, (r) => balanceOf(clan, r));
+      final missing = p.inputs.keys.where((r) => balanceOf(clan, r) < p.inputs[r]!).map(config.resourceName);
+      String label;
+      if (accrued < 1) {
+        label = 'بعد ما تجمّع شي';
+      } else if (collectable < 1) {
+        label = 'ينقصك ${missing.join(' و')}';
+      } else if (collectable < accrued) {
+        label = 'اجمع $collectable $out (المدخلات تكفي لهذا بس)';
+      } else {
+        label = 'اجمع $accrued $out';
+      }
+      children.addAll([
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: cap <= 0 ? 0 : (accrued / cap).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  backgroundColor: Colors.white.withValues(alpha: 0.08),
+                  valueColor: AlwaysStoppedAnimation(accrued >= cap ? Colors.orangeAccent : Colors.greenAccent),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text('$accrued / $cap',
+                style: TextStyle(color: accrued >= cap ? Colors.orangeAccent : Colors.white, fontSize: 12)),
+          ],
+        ),
+        if (accrued >= cap)
+          const Padding(
+            padding: EdgeInsets.only(top: 3),
+            child: Text('المخزن مليان، اجمع حتى يرجع ينتج', style: TextStyle(color: Colors.orangeAccent, fontSize: 11.5)),
+          ),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(
+          onPressed: collectable < 1 || _busyId != null
+              ? null
+              : () => _run(
+                    'collect_${def.id}',
+                    () => context.read<PlayerBaseService>().collectProduction(def.id, partial: collectable < accrued),
+                    'جمعت $collectable $out',
+                    optimistic: true,
+                  ),
+          icon: ResourceIcon(p.output, size: 16),
+          label: Text(label),
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+        ),
+      ]);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.25)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+  }
+
   /// مضاعف السرعة → نسبة الزيادة المئوية (1.15 → 15).
   String _pct(double speed) => ((speed - 1) * 100).round().toString();
 
@@ -384,6 +486,10 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               '${next <= def.maxLevel ? '  ←  +${_pct(def.trainingSpeedAt(next))}% بالمستوى $next' : ''}',
               style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5),
             ),
+          ],
+          if (def.production != null) ...[
+            const SizedBox(height: 10),
+            _productionPanel(def, def.production!, level, base, config, clan),
           ],
           const SizedBox(height: 12),
           body,
