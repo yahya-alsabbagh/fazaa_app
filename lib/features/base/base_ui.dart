@@ -17,12 +17,15 @@ bool canAfford(ClanService clan, Cost cost) => cost.entries.every((e) => balance
 String formatDuration(Duration d) {
   if (d.isNegative) d = Duration.zero;
   final days = d.inDays;
-  if (days > 0) return '$daysي ${d.inHours % 24}س';
+  // يُحذف الجزء الثاني إذا كان صفراً: "10د" بدل "10د 00ث".
+  String two(String big, int small, String unit) =>
+      small == 0 ? big : '$big ${small.toString().padLeft(2, '0')}$unit';
+  if (days > 0) return two('$daysي', d.inHours % 24, 'س');
   final h = d.inHours;
   final m = d.inMinutes % 60;
   final s = d.inSeconds % 60;
-  if (h > 0) return '$hس ${m.toString().padLeft(2, '0')}د';
-  if (m > 0) return '$mد ${s.toString().padLeft(2, '0')}ث';
+  if (h > 0) return two('$hس', m, 'د');
+  if (m > 0) return two('$mد', s, 'ث');
   return '$sث';
 }
 
@@ -32,8 +35,30 @@ IconData buildingIcon(String key) => switch (key) {
       'barracks' => Icons.groups_2,
       'powerPlant' => Icons.bolt,
       'smelter' => Icons.local_fire_department,
+      'defenseFoundry' => Icons.shield,
       _ => Icons.domain,
     };
+
+/// أيقونة مؤقتة لكل نوع برج (الرسومات النهائية لاحقاً).
+IconData towerIcon(String key) => switch (key) {
+      'gatling' => Icons.track_changes,
+      'inferno' => Icons.whatshot,
+      'missile' => Icons.rocket,
+      'prism' => Icons.flare,
+      'emp' => Icons.wifi_tethering,
+      _ => Icons.cell_tower,
+    };
+
+/// العمّال المتاحون الآن: الدائمون والعامل الثاني إن كان فعّالاً.
+int buildersNow(GameConfigModel config, ClanService clan) =>
+    config.buildQueueSlots + (clan.builders.secondActiveAt(DateTime.now()) ? 1 : 0);
+
+/// هل البناء القادم سيفعّل التجربة المجانية للعامل الثاني؟ (نفس شرط reserveBuilder بالسيرفر)
+bool trialWouldStart(int activeConstructions, GameConfigModel config, ClanService clan) =>
+    config.secondBuilder != null &&
+    !clan.builders.secondActiveAt(DateTime.now()) &&
+    !clan.builders.trialUsed &&
+    activeConstructions == config.buildQueueSlots;
 
 /// صورة المورد لو عنده رسمة (الموارد الخام)، وإلا أيقونة ولون.
 const Map<String, String> _resourceImages = {

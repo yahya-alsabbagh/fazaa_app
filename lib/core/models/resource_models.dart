@@ -177,6 +177,10 @@ class GameConfigModel {
   /// أقصى عدد دفعات في طابور مبنى التدريب الواحد (`trainingQueueMaxBatches`).
   final int trainingQueueMaxBatches;
 
+  /// أنواع الأبراج وتقنيتها (المواصفات 5، 6.2).
+  final List<TowerDef> towers;
+  final TowerTechConfig? towerTech;
+
   String resourceName(String resource) => resourceDisplayName[resource] ?? resource;
 
   const GameConfigModel({
@@ -198,6 +202,8 @@ class GameConfigModel {
     this.convoyCircuityFactor,
     this.convoyGatherMinutes = 0,
     this.trainingQueueMaxBatches = 1,
+    this.towers = const [],
+    this.towerTech,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -226,6 +232,8 @@ class GameConfigModel {
       convoyCircuityFactor: (data['convoyCircuityFactor'] as num?)?.toDouble(),
       convoyGatherMinutes: (data['convoyGatherMinutes'] as num?)?.toDouble() ?? 0,
       trainingQueueMaxBatches: (data['trainingQueueMaxBatches'] as num?)?.toInt() ?? 1,
+      towers: TowerDef.listFromConfig(data),
+      towerTech: TowerTechConfig.fromConfig(data),
     );
   }
 }

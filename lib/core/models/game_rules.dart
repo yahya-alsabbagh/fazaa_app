@@ -175,6 +175,9 @@ class BuildingDef {
   /// سعة دفعة التدريب لكل مستوى (`trainingCapacityTable.level<n>`).
   final Map<int, int> trainingCapacity;
 
+  /// لمسبك الدفاعات: عدد مواقع الأبراج المفتوحة بكل مستوى (`towerSlotsTable`).
+  final Map<int, int> towerSlots;
+
   const BuildingDef({
     required this.id,
     required this.displayName,
@@ -193,6 +196,7 @@ class BuildingDef {
     this.costMultipliers = const {},
     this.production,
     this.trainingCapacity = const {},
+    this.towerSlots = const {},
   });
 
   /// مضاعف سرعة التدريب بمستوى معيّن — نفس حساب functions/army.js.
@@ -246,6 +250,7 @@ class BuildingDef {
         costMultipliers: {...globalCost, ..._parseTimeTable(d['costMultiplierTable'])},
         production: ProductionDef.fromConfig(d['production']),
         trainingCapacity: _parseTimeTable(d['trainingCapacityTable']).map((k, v) => MapEntry(k, v.round())),
+        towerSlots: _parseTimeTable(d['towerSlotsTable']).map((k, v) => MapEntry(k, v.round())),
       ));
     });
     defs.sort((a, b) => a.order.compareTo(b.order));
@@ -447,4 +452,136 @@ class BuildersState {
 
   bool get trialUsed => secondTrialStartedAt != null;
   bool secondActiveAt(DateTime now) => secondPermanent || (secondUntil?.isAfter(now) ?? false);
+}
+
+/// نوع برج من `towers.<id>` بالإعدادات (المواصفات 5.1).
+class TowerDef {
+  final String id;
+  final String displayName;
+  final String damageType;
+  final String role;
+  final String icon;
+  final int order;
+  final bool enabled;
+  final String? lockedReason;
+  final Cost buildCost;
+  final double buildMinutes;
+
+  /// الأرقام الأساسية بمستوى التقنية 1: الضرر بالثانية، الدفاع، الصحة، المدى (هكس).
+  final double dps;
+  final double defense;
+  final double health;
+  final int range;
+
+  /// كلفة إضافية لمستويات تقنية معيّنة (مثل البيانات المشفرة لمدفع النبض 6-10).
+  final Map<int, Cost> techExtraCost;
+
+  const TowerDef({
+    required this.id,
+    required this.displayName,
+    required this.damageType,
+    required this.role,
+    required this.icon,
+    required this.order,
+    required this.enabled,
+    required this.lockedReason,
+    required this.buildCost,
+    required this.buildMinutes,
+    required this.dps,
+    required this.defense,
+    required this.health,
+    required this.range,
+    required this.techExtraCost,
+  });
+
+  Duration get buildDuration => Duration(milliseconds: (buildMinutes * 60000).round());
+
+  static List<TowerDef> listFromConfig(Map<String, dynamic> data) {
+    final raw = (data['towers'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final list = <TowerDef>[];
+    raw.forEach((id, value) {
+      final d = (value as Map?)?.cast<String, dynamic>();
+      if (d == null || d['buildCost'] == null || d['buildMinutes'] == null) return;
+      final stats = (d['stats'] as Map?)?.cast<String, dynamic>() ?? const {};
+      double stat(String k) => (stats[k] as num?)?.toDouble() ?? 0;
+      final extra = <int, Cost>{};
+      ((d['techExtraCost'] as Map?)?.cast<String, dynamic>() ?? {}).forEach((k, v) {
+        final level = int.tryParse(k.replaceFirst('level', ''));
+        if (level != null) extra[level] = _parseCost(v);
+      });
+      list.add(TowerDef(
+        id: id,
+        displayName: d['displayName'] as String? ?? id,
+        damageType: d['damageType'] as String? ?? '',
+        role: d['role'] as String? ?? '',
+        icon: d['icon'] as String? ?? id,
+        order: (d['order'] as num?)?.toInt() ?? 999,
+        enabled: d['enabled'] != false,
+        lockedReason: d['lockedReason'] as String?,
+        buildCost: _parseCost(d['buildCost']),
+        buildMinutes: (d['buildMinutes'] as num).toDouble(),
+        dps: stat('dps'),
+        defense: stat('defense'),
+        health: stat('health'),
+        range: stat('range').round(),
+        techExtraCost: extra,
+      ));
+    });
+    list.sort((a, b) => a.order.compareTo(b.order));
+    return list;
+  }
+}
+
+/// تقنية الأبراج (`towerTech`، المواصفات 6.2): نمو الأرقام لكل مستوى، وكلفة
+/// كل مستوى كمضاعف لكلفة بناء البرج، ووقته، ومستوى المسبك المطلوب.
+class TowerTechConfig {
+  final int maxLevel;
+  final double attackGrowth;
+  final double healthGrowth;
+  final double defenseGrowth;
+  final Map<int, double> costMultipliers;
+  final Map<int, double> timeMinutes;
+  final Map<int, double> requiresFoundryLevel;
+
+  const TowerTechConfig({
+    required this.maxLevel,
+    required this.attackGrowth,
+    required this.healthGrowth,
+    required this.defenseGrowth,
+    required this.costMultipliers,
+    required this.timeMinutes,
+    required this.requiresFoundryLevel,
+  });
+
+  static TowerTechConfig? fromConfig(Map<String, dynamic> data) {
+    final raw = (data['towerTech'] as Map?)?.cast<String, dynamic>();
+    if (raw == null || raw['maxLevel'] == null) return null;
+    final growth = (raw['growth'] as Map?)?.cast<String, dynamic>() ?? const {};
+    double g(String k) => (growth[k] as num?)?.toDouble() ?? 1;
+    return TowerTechConfig(
+      maxLevel: (raw['maxLevel'] as num).toInt(),
+      attackGrowth: g('attack'),
+      healthGrowth: g('health'),
+      defenseGrowth: g('defense'),
+      costMultipliers: _parseTimeTable(raw['costMultiplierTable']),
+      timeMinutes: _parseTimeTable(raw['timeTableMinutes']),
+      requiresFoundryLevel: _parseTimeTable(raw['requiresFoundryLevel']),
+    );
+  }
+
+  double dpsAt(TowerDef t, int level) => t.dps * math.pow(attackGrowth, level - 1);
+  double healthAt(TowerDef t, int level) => t.health * math.pow(healthGrowth, level - 1);
+  double defenseAt(TowerDef t, int level) => t.defense * math.pow(defenseGrowth, level - 1);
+
+  int foundryLevelFor(int level) => requiresFoundryLevel[level]?.round() ?? 1;
+
+  /// كلفة ووقت الوصول لمستوى التقنية [level] — مثل startTowerTech بالسيرفر.
+  UpgradeSpec? specFor(TowerDef t, int level) {
+    final m = costMultipliers[level];
+    final minutes = timeMinutes[level];
+    if (level > maxLevel || m == null || minutes == null) return null;
+    final cost = t.buildCost.map((k, v) => MapEntry(k, (v * m).round()));
+    (t.techExtraCost[level] ?? const {}).forEach((k, v) => cost[k] = (cost[k] ?? 0) + v);
+    return UpgradeSpec(cost, minutes);
+  }
 }
