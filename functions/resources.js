@@ -189,6 +189,9 @@ exports.sendConvoy = gameCall(async (data, context) => {
   const [fieldLat, fieldLng] = h3.cellToLatLng(fieldId);
   const distanceKm = haversineKm(base.lat, base.lng, fieldLat, fieldLng) * config.convoyCircuityFactor;
   const oneWayDurationMs = (distanceKm / config.convoySpeedKmh) * 3600 * 1000;
+  // مدة الجمع عند الحقل (على غرار الجمع في Whiteout Survival): تبقى العربة
+  // عند الحقل هذه المدة قبل أن تعود، فلا يصبح الإرسال ضغطاً متواصلاً كل دقيقة.
+  const gatherMs = requireConfig(config.convoyGatherMinutes, "convoyGatherMinutes") * 60000;
   const now = Date.now();
 
   const convoyRef = db.collection("convoys").doc();
@@ -204,7 +207,8 @@ exports.sendConvoy = gameCall(async (data, context) => {
       departAt: admin.firestore.Timestamp.fromMillis(now),
       oneWayDurationMs,
       arriveAtFieldAt: admin.firestore.Timestamp.fromMillis(now + oneWayDurationMs),
-      returnAt: admin.firestore.Timestamp.fromMillis(now + 2 * oneWayDurationMs),
+      gatherEndsAt: admin.firestore.Timestamp.fromMillis(now + oneWayDurationMs + gatherMs),
+      returnAt: admin.firestore.Timestamp.fromMillis(now + 2 * oneWayDurationMs + gatherMs),
       status: "enRoute",
       quantity: null,
       critTier: null,
@@ -219,7 +223,8 @@ exports.sendConvoy = gameCall(async (data, context) => {
   return {
     convoyId: convoyRef.id,
     arriveAtFieldAt: now + oneWayDurationMs,
-    returnAt: now + 2 * oneWayDurationMs,
+    gatherEndsAt: now + oneWayDurationMs + gatherMs,
+    returnAt: now + 2 * oneWayDurationMs + gatherMs,
     distanceKm,
   };
 });

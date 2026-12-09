@@ -93,6 +93,7 @@ class ResourceService extends ChangeNotifier {
       final distanceKm = straightKm * circuity;
       final oneWay = Duration(milliseconds: (distanceKm / speed * 3600000).round());
       final now = DateTime.now();
+      final gather = Duration(milliseconds: ((_config?.convoyGatherMinutes ?? 0) * 60000).round());
       pending = ConvoyModel(
         id: 'pending_$fieldId',
         fieldId: fieldId,
@@ -100,7 +101,8 @@ class ResourceService extends ChangeNotifier {
         distanceKm: distanceKm,
         departAt: now,
         arriveAtFieldAt: now.add(oneWay),
-        returnAt: now.add(oneWay * 2),
+        gatherEndsAt: now.add(oneWay + gather),
+        returnAt: now.add(oneWay * 2 + gather),
         status: 'enRoute',
       );
       _pendingConvoys.add(pending);

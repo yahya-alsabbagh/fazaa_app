@@ -1,5 +1,8 @@
-// تدريب القوات (المواصفات 6.1، 8.3). كل وحدة مُعرَّفة تحت `units`
-// بـgame_core_config، ومعها المبنى اللي يدرّبها (`trainedIn`).
+// تدريب القوات (المواصفات 6.1، 8.3) على غرار Whiteout Survival: لا سقف لعدد
+// الجنود المملوكين، والحدّ هو الكلفة والوقت وسعة الدفعة الواحدة التي تكبر
+// بمستوى المبنى (`trainingCapacityTable`). كلفة الوحدة قد تكون كسرية، وكلفة
+// الدفعة = كلفة الوحدة × العدد مقرّبةً للأعلى. كل وحدة مُعرَّفة تحت `units`
+// بـgame_core_config، ومعها المبنى الذي يدرّبها (`trainedIn`).
 //
 // الجيش بوثيقة `armies/{uid}` يقرأها صاحبها فقط (firestore.rules)، حتى ما
 // يقدر أحد يشوف قوات غيره. التدريب كسول: الوحدات الجاهزة تُحسب من الوقت،
@@ -12,10 +15,9 @@ const {
   getGameCoreConfig,
   requireConfig,
   settleBase,
-  armyCapacity,
   settleArmy,
   queueEndsAt,
-  armyUsedStorage,
+  trainingCapacity,
   assertAffordable,
   deductionPatch,
 } = require("./game_rules");
@@ -44,7 +46,6 @@ exports.trainUnits = gameCall(async (data, context) => {
   }
   const trainedIn = requireConfig(def.trainedIn, `units.${unitId}.trainedIn`);
   const baseSecondsPerUnit = requireConfig(def.trainSeconds, `units.${unitId}.trainSeconds`);
-  const storage = requireConfig(def.storage, `units.${unitId}.storage`);
   const maxBatches = requireConfig(config.trainingQueueMaxBatches, "trainingQueueMaxBatches");
 
   const uid = context.auth.uid;
@@ -81,23 +82,24 @@ exports.trainUnits = gameCall(async (data, context) => {
     if (queue.length >= maxBatches) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        `طابور ${buildingName} ممتلئ (${maxBatches} دفعات). انتظر لما تخلص دفعة`
+        maxBatches === 1
+          ? `يجري تدريب دفعة في ${buildingName} الآن. انتظر حتى تكتمل`
+          : `طابور ${buildingName} ممتلئ (${maxBatches} دفعات). انتظر حتى تكتمل دفعة`
       );
     }
 
-    const capacity = armyCapacity(config, base.hqLevel);
-    const used = armyUsedStorage(config, army);
-    if (used + count * storage > capacity) {
-      const fits = Math.max(0, Math.floor((capacity - used) / storage));
+    const batchCapacity = trainingCapacity(buildingDef, buildingLevel, trainedIn);
+    if (count > batchCapacity) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        `سعة الجيش ما تكفي (${used}/${capacity}). تكدر تدرّب ${fits} بس. طوّر مركز القيادة حتى تكبر السعة`
+        `سعة الدفعة الواحدة حالياً ${batchCapacity} وحدة. طوّر ${buildingName} لتكبر الدفعة`
       );
     }
 
     const cost = {};
-    for (const [resource, amount] of Object.entries(requireConfig(def.cost, `units.${unitId}.cost`))) {
-      cost[resource] = amount * count;
+    for (const [resource, perUnit] of Object.entries(requireConfig(def.cost, `units.${unitId}.cost`))) {
+      const amount = Math.ceil(perUnit * count - 1e-9);
+      if (amount > 0) cost[resource] = amount;
     }
     const userData = userSnap.exists ? userSnap.data() : {};
     assertAffordable(config, userData, cost);
