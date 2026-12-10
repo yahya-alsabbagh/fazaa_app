@@ -1032,6 +1032,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           if (_initialCamera != null)
             GoogleMap(
               key: const ValueKey('googleMapWidget'),
+              // على المتصفح تطلب الخريطة افتراضياً إصبعين للتحريك حتى لا تمنع تمرير
+              // الصفحة. اللعبة بملء الشاشة ولا تمرير فيها، فالتحريك بإصبع واحد.
+              webGestureHandling: WebGestureHandling.greedy,
               style: darkMapStyle,
               onMapCreated: _onMapCreated,
               onCameraMove: (position) {
