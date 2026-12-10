@@ -8,5 +8,6 @@
 |---|---|
 | `assets/images/types/ChatGPT Image 31 يوليو 2026، 11_17_15 ص.png` | مو مستخدم بالكود |
 | `assets/images/rss/Gemini_Generated_Image_k1pnjlk1fffpnjlk1pn-removebg-preview.png` | مو مستخدم بالكود |
-| `assets/images/base/base_ground.png` | الأصل بدقته الكاملة لأرض القاعدة الحالية. اللعبة تستخدم نسخة مضغوطة منه (`base_ground.jpg`) |
-| `assets/images/base/base_ground_old.jpg` | أرض القاعدة الأولى (ساحة بالسداسيات ومضلع بالوسط)، وتبدلت بالأرض الحالية |
+| `assets/images/base/base_ground.png` | الأصل بدقته الكاملة لأرض القاعدة الحالية (الطابع العسكري الدافئ). اللعبة تستخدم نسخة مضغوطة منه (`base_ground.jpg`) |
+| `assets/images/base/base_ground_neon.png` و`base_ground_neon.jpg` | أرض القاعدة الثانية بطابع النيون الأزرق (الأصل والنسخة المضغوطة)، استُبدلت بالأرض الحالية بنفس التخطيط عند اعتماد الطابع العسكري الدافئ |
+| `assets/images/base/base_ground_old.jpg` | أرض القاعدة الأولى (ساحة بالسداسيات ومضلع بالوسط)، وتبدلت بأرض النيون |
