@@ -15,6 +15,23 @@ class MarkerGenerator {
     return BitmapDescriptor.fromBytes(uint8List);
   }
 
+  /// علامة موقع اللاعب: دائرة زيتونية بإطار فاتح وظل خفيف، بالطابع العسكري
+  /// الدافئ. مرسومة بضعف الحجم (52 بكسل) لتبقى حادة على شاشات الهاتف.
+  static Future<Uint8List> createPlayerDot() async {
+    const size = 52.0;
+    const center = Offset(size / 2, size / 2);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawCircle(center.translate(0, 1.5), 19,
+        Paint()..color = AppTheme.shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawCircle(center, 19, Paint()..color = AppTheme.textPrimary);
+    canvas.drawCircle(center, 13, Paint()..color = AppTheme.successFill);
+    canvas.drawCircle(center, 5, Paint()..color = AppTheme.textPrimary);
+    final image = await recorder.endRecording().toImage(size.toInt(), size.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+
   static Future<ui.Image?> loadUiImage(String assetPath) async {
     try {
       final data = await rootBundle.load(assetPath);
