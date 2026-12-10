@@ -24,7 +24,7 @@ void openBaseView(BuildContext context) {
 /// تحت محسوبة كنسبة منها. حواف الصورة تذوب بلون البحر [_kSea].
 const _kGroundAsset = 'assets/images/base/base_ground.jpg';
 const double _kGroundAspect = 1536 / 1024;
-const Color _kSea = Color(0xFF033266);
+const Color _kSea = Color(0xFF27474C);
 
 /// الجزء الظاهر من عرض الرسمة على الهاتف الطولي: تُكبَّر الأرض حتى تظهر المباني
 /// بحجم يسهل الضغط عليه، وتبقى كل أماكن المباني ولوحات أسمائها داخل الشاشة،
