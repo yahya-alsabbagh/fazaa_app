@@ -76,8 +76,8 @@ function getBaghdadDayKey(date = new Date()) {
 
 // حساب الكمية النهائية — نفس السلسلة لكل من الحصاد بالحضور (لاحقاً) والعربة.
 // [مضاعف المستوى] × [بونص الموطن المحلي] × [الحصاد الحرج]، والعربة تضرب
-// النتيجة بـconvoyValueRatio كخطوة أخيرة منفصلة (وليس جزءاً من هذه الدالة).
-// مضاعف الحصاد يكبر ويّه مستوى مركز القيادة: `harvestLevelGrowth`^(المستوى − 1).
+// النتيجة بمعامل حمولة خيار المدة كخطوة أخيرة منفصلة (وليس جزءاً من هذه الدالة).
+// مضاعف الحصاد يكبر مع مستوى مركز القيادة: `harvestLevelGrowth`^(المستوى − 1).
 function harvestLevelMultiplier(config, hqLevel) {
   return Math.pow(requireConfig(config.harvestLevelGrowth, "harvestLevelGrowth"), Math.max(0, hqLevel - 1));
 }
@@ -114,6 +114,7 @@ exports.sendConvoy = gameCall(async (data, context) => {
   }
   const uid = context.auth.uid;
   const { fieldId } = data;
+  const optionIndex = data?.option ?? 0;
   // التحقق من أن الفهرس خلية H3 حقيقية بالدقة المعتمدة **قبل** أي استخدام:
   // h3.cellToLatLng لا يرمي خطأً على مدخل فاسد بل يرجع [0,0]، فكان معرّف
   // مختلَق ينتج عربة "لخليج غينيا" على بعد آلاف الكيلومترات بزمن سفر بأيام.
@@ -135,6 +136,16 @@ exports.sendConvoy = gameCall(async (data, context) => {
     throw new functions.https.HttpsError("failed-precondition", "يجب بناء قاعدة أولاً");
   }
   const base = baseSnap.data();
+
+  // خيار مدة الجمع (على غرار مسيرة الجمع في Whiteout Survival): كلما طالت
+  // المدة كبرت الحمولة، بنسبة أقل لكل ساعة حتى يبقى للاعب النشط أفضلية معقولة.
+  const options = requireConfig(config.convoyGatherOptions, "convoyGatherOptions");
+  const option = Number.isInteger(optionIndex) ? options[optionIndex] : null;
+  if (!option) {
+    throw new functions.https.HttpsError("invalid-argument", "خيار مدة الجمع غير صالح");
+  }
+  const gatherHours = requireConfig(option.hours, `convoyGatherOptions.${optionIndex}.hours`);
+  const loadMultiplier = requireConfig(option.multiplier, `convoyGatherOptions.${optionIndex}.multiplier`);
 
   // الحقول مولَّدة حتمياً من فهرس H3 (لا مستندات Firestore) — السيرفر يعيد
   // حساب نفس الدالة بالضبط، فلا يستطيع العميل ادعاء حقل غير موجود ولا
@@ -189,9 +200,8 @@ exports.sendConvoy = gameCall(async (data, context) => {
   const [fieldLat, fieldLng] = h3.cellToLatLng(fieldId);
   const distanceKm = haversineKm(base.lat, base.lng, fieldLat, fieldLng) * config.convoyCircuityFactor;
   const oneWayDurationMs = (distanceKm / config.convoySpeedKmh) * 3600 * 1000;
-  // مدة الجمع عند الحقل (على غرار الجمع في Whiteout Survival): تبقى العربة
-  // عند الحقل هذه المدة قبل أن تعود، فلا يصبح الإرسال ضغطاً متواصلاً كل دقيقة.
-  const gatherMs = requireConfig(config.convoyGatherMinutes, "convoyGatherMinutes") * 60000;
+  // تبقى العربة عند الحقل مدة الخيار المختار ثم تعود بحمولتها.
+  const gatherMs = gatherHours * 3600000;
   const now = Date.now();
 
   const convoyRef = db.collection("convoys").doc();
@@ -210,6 +220,8 @@ exports.sendConvoy = gameCall(async (data, context) => {
       gatherEndsAt: admin.firestore.Timestamp.fromMillis(now + oneWayDurationMs + gatherMs),
       returnAt: admin.firestore.Timestamp.fromMillis(now + 2 * oneWayDurationMs + gatherMs),
       status: "enRoute",
+      gatherHours,
+      loadMultiplier,
       quantity: null,
       critTier: null,
       ambushStatus: "none",
@@ -226,6 +238,8 @@ exports.sendConvoy = gameCall(async (data, context) => {
     gatherEndsAt: now + oneWayDurationMs + gatherMs,
     returnAt: now + 2 * oneWayDurationMs + gatherMs,
     distanceKm,
+    gatherHours,
+    loadMultiplier,
   };
 });
 
@@ -280,7 +294,8 @@ exports.collectConvoy = gameCall(async (data, context) => {
   const { quantity: rawQuantity, critTier } = computeHarvestQuantity(
     config, convoy.resourceType, playerLevel, isWithinHomeland
   );
-  const finalQuantity = Math.round(rawQuantity * config.convoyValueRatio);
+  // الحمولة = قيمة الحصاد بالحضور × معامل خيار المدة المحفوظ بالعربة.
+  const finalQuantity = Math.round(rawQuantity * requireConfig(convoy.loadMultiplier, "convoy.loadMultiplier"));
 
   const updates = {
     status: "collected",
@@ -383,7 +398,7 @@ exports.harvestResource = gameCall(async (data, context) => {
     isWithinHomeland = distMeters <= config.homelandBonusRadiusMeters;
   }
 
-  // القيمة الكاملة (بلا ضرب convoyValueRatio) — الفرق الجوهري عن collectConvoy.
+  // القيمة الكاملة لحصاد واحد (بلا معامل حمولة العربة).
   const { quantity: rawQuantity, critTier } = computeHarvestQuantity(
     config, resourceType, playerLevel, isWithinHomeland
   );

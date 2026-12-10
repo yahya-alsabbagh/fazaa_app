@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -171,8 +172,18 @@ class GameConfigModel {
   final double? convoySpeedKmh;
   final double? convoyCircuityFactor;
 
-  /// مدة الجمع عند الحقل بالدقائق (`convoyGatherMinutes`).
-  final double convoyGatherMinutes;
+  /// خيارات مدة الجمع للعربة (`convoyGatherOptions`): كل خيار مدة بالساعات
+  /// ومعامل حمولة يُضرب بقيمة الحصاد بالحضور.
+  final List<ConvoyGatherOption> convoyGatherOptions;
+
+  /// قيمة الحصاد الأساسية لكل مورد ونموها مع مستوى مركز القيادة، لعرض
+  /// الحمولة المتوقعة قبل الإرسال (السيرفر هو المرجع).
+  final Map<String, double> resourceBaseQuantity;
+  final double harvestLevelGrowth;
+
+  /// قيمة حصاد واحد بالحضور (بلا الحصاد الحرج وبونص الموطن).
+  double harvestValue(String resource, int hqLevel) =>
+      (resourceBaseQuantity[resource] ?? 0) * math.pow(harvestLevelGrowth, math.max(0, hqLevel - 1));
 
   /// أقصى عدد دفعات في طابور مبنى التدريب الواحد (`trainingQueueMaxBatches`).
   final int trainingQueueMaxBatches;
@@ -200,7 +211,9 @@ class GameConfigModel {
     required this.resourceDisplayName,
     this.convoySpeedKmh,
     this.convoyCircuityFactor,
-    this.convoyGatherMinutes = 0,
+    this.convoyGatherOptions = const [],
+    this.resourceBaseQuantity = const {},
+    this.harvestLevelGrowth = 1,
     this.trainingQueueMaxBatches = 1,
     this.towers = const [],
     this.towerTech,
@@ -230,12 +243,31 @@ class GameConfigModel {
           .map((k, v) => MapEntry(k, v as String)),
       convoySpeedKmh: (data['convoySpeedKmh'] as num?)?.toDouble(),
       convoyCircuityFactor: (data['convoyCircuityFactor'] as num?)?.toDouble(),
-      convoyGatherMinutes: (data['convoyGatherMinutes'] as num?)?.toDouble() ?? 0,
+      convoyGatherOptions: ((data['convoyGatherOptions'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => ConvoyGatherOption(
+                hours: (m['hours'] as num?)?.toDouble() ?? 0,
+                multiplier: (m['multiplier'] as num?)?.toDouble() ?? 0,
+              ))
+          .where((o) => o.hours > 0 && o.multiplier > 0)
+          .toList(growable: false),
+      resourceBaseQuantity: ((data['resourceBaseQuantity'] as Map?)?.cast<String, dynamic>() ?? {})
+          .map((k, v) => MapEntry(k, (v as num).toDouble())),
+      harvestLevelGrowth: (data['harvestLevelGrowth'] as num?)?.toDouble() ?? 1,
       trainingQueueMaxBatches: (data['trainingQueueMaxBatches'] as num?)?.toInt() ?? 1,
       towers: TowerDef.listFromConfig(data),
       towerTech: TowerTechConfig.fromConfig(data),
     );
   }
+}
+
+/// خيار مدة جمع العربة.
+class ConvoyGatherOption {
+  final double hours;
+  final double multiplier;
+  const ConvoyGatherOption({required this.hours, required this.multiplier});
+
+  Duration get duration => Duration(minutes: (hours * 60).round());
 }
 
 /// مركز خلية H3 (تقريب بسيط: متوسط رؤوس المضلع — كافٍ لسداسي شبه منتظم).

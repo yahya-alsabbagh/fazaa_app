@@ -85,7 +85,8 @@ class ResourceService extends ChangeNotifier {
   /// يرسل عربة جمع لحقل مورد. يرجع null عند النجاح، أو رسالة خطأ بالعربي.
   /// [straightKm] = المسافة المستقيمة من القاعدة للحقل: لو انطت، العربة تبين
   /// على الخريطة فوراً بوقتها المتوقع بدون انتظار السيرفر.
-  Future<String?> sendConvoy(String fieldId, {String? resourceType, double? straightKm}) async {
+  /// [option] = رقم خيار مدة الجمع من `convoyGatherOptions`.
+  Future<String?> sendConvoy(String fieldId, {int option = 0, String? resourceType, double? straightKm}) async {
     ConvoyModel? pending;
     final speed = _config?.convoySpeedKmh;
     final circuity = _config?.convoyCircuityFactor;
@@ -93,7 +94,8 @@ class ResourceService extends ChangeNotifier {
       final distanceKm = straightKm * circuity;
       final oneWay = Duration(milliseconds: (distanceKm / speed * 3600000).round());
       final now = DateTime.now();
-      final gather = Duration(milliseconds: ((_config?.convoyGatherMinutes ?? 0) * 60000).round());
+      final options = _config?.convoyGatherOptions ?? const [];
+      final gather = option < options.length ? options[option].duration : Duration.zero;
       pending = ConvoyModel(
         id: 'pending_$fieldId',
         fieldId: fieldId,
@@ -110,7 +112,7 @@ class ResourceService extends ChangeNotifier {
     }
     String? error;
     try {
-      await gameFunctions.httpsCallable('sendConvoy').call({'fieldId': fieldId});
+      await gameFunctions.httpsCallable('sendConvoy').call({'fieldId': fieldId, 'option': option});
     } on FirebaseFunctionsException catch (e) {
       error = _arabicMessageFor(e);
     } catch (_) {

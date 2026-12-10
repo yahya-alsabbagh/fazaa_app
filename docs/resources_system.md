@@ -52,12 +52,13 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 |---|---|---|
 | `resourceDensityPercent` | **100** | احتمال وجود حقل بكل خلية H3 (عند دقة 9، مراكز متباعدة ~300م، فـ100 = أكثف توزيع ممكن) |
 | `resourceSpawnRatio` | حديد 0.30، خردة 0.30، نفط 0.20، ذهب 0.20 | أوزان اختيار نوع المورد |
-| `resourceBaseQuantity` | حديد 40، نفط 30، خردة 25، ذهب 15 | الكمية الأساس قبل المضاعفات |
-| `harvestLevelGrowth` | 1.18 | مضاعف الكمية = 1.18^(مستوى مركز القيادة − 1)، من `playerBases/{uid}.hqLevel` (المواصفات د19) |
+| `resourceBaseQuantity` | حديد 120، نفط 90، خردة 75، ذهب 24 | قيمة حصادة واحدة بالحضور قبل المضاعفات (المواصفات د23) |
+| `harvestLevelGrowth` | 1.15 | مضاعف الكمية = 1.15^(مستوى مركز القيادة − 1)، من `playerBases/{uid}.hqLevel` (المواصفات د23) |
 | `homelandBonusPercent` / `homelandBonusRadiusMeters` | 0.15 / 1000 | بونص القرب من القاعدة |
 | `criticalHarvest` | ×2 بنسبة 10%، ×3 بنسبة 2% | احتمالات ومضاعفات الحصاد الحرج |
-| `convoySpeedKmh` / `convoyCircuityFactor` / `convoyValueRatio` | **50** / 1.35 / 0.333 | زمن الذهاب/العودة ونسبة القيمة |
-| `convoyGatherMinutes` | **10** | مدة بقاء العربة عند الحقل لتجمع قبل أن تعود (المواصفات د21، على غرار الجمع في Whiteout Survival) |
+| `convoySpeedKmh` / `convoyCircuityFactor` | **50** / 1.35 | زمن الذهاب والعودة |
+| `convoyGatherOptions` | ساعة ×0.33، 4 ساعات ×1، 8 ساعات ×1.67 | خيارات مدة الجمع عند الحقل ومعامل الحمولة (قيمة حصادة بالحضور × المعامل)، على غرار مسيرة الجمع في Whiteout Survival (المواصفات د23) |
+| `starterResources` | حديد 1500، نفط 600، خردة 400، ذهب 400 | موارد البداية، تُمنح مرة واحدة مع تثبيت القاعدة في `placeBase` |
 | `dailyCapConvoyPerResource` | **-1 (بلا سقف)** | كم مرة يمكن إرسال عربة لنفس نوع المورد باليوم — أي رقم ≥0 يعيد تفعيل السقف بلا تعديل كود |
 | `convoyConcurrentLimit` | 2 | كم عربة نشطة بالتزامن لكل لاعب |
 | `resourceIconPath` / `resourceHaloColor` | — | العرض البصري لكل نوع |
@@ -85,7 +86,9 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 
 ## Cloud Functions — [functions/resources.js](../functions/resources.js)
 
-### `sendConvoy({fieldId})`
+### `sendConvoy({fieldId, option})`
+`option` رقم خيار المدة من `convoyGatherOptions`؛ تُحفظ مدته (`gatherHours`) ومعامله (`loadMultiplier`) في مستند العربة.
+
 1. يتحقق أن `fieldId` خلية H3 حقيقية بالدقة المعتمدة (`isValidCell` + `getResolution === 9`)
 2. `hasResourceField(fieldId)` + `resourceTypeFor(fieldId)` — الدالة الحتمية، لا قراءة Firestore لتحديد وجود/نوع الحقل
 3. موقع القاعدة من `playerBases/{uid}` (لا يُقبل موقع من العميل)
@@ -97,7 +100,7 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 ### `collectConvoy({convoyId})`
 يتحقق من الملكية و`status == "enRoute"` و`now >= returnAt`، ثم يحسب:
 ```
-الكمية = resourceBaseQuantity × harvestLevelGrowth^(مستوى مركز القيادة − 1) × بونص الموطن × الحصاد الحرج × convoyValueRatio
+الكمية = resourceBaseQuantity × harvestLevelGrowth^(مستوى مركز القيادة − 1) × بونص الموطن × الحصاد الحرج × loadMultiplier
 ```
 ويكتبها على `gold` أو `resources.<type>` حسب النوع.
 
@@ -109,7 +112,7 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 3. `hasResourceField`/`resourceTypeFor` — نفس الدالة الحتمية.
 4. يرفض إن كان الحقل مُحصوداً اليوم (`harvestedFieldIds`) أو تجاوز عدد الحقول المختلفة المحصودة لنفس النوع `dailyCapPresencePerResource`.
 5. **فحص واقعية السرعة**: يقارن الموقع الحالي بآخر موقع موثَّق بـ`private/harvestState` (إن وُجد) — سرعة ضمنية أعلى من `maxRealisticTravelSpeedKmh` = رفض. لا موقع سابق = أول حصاد، يُتخطّى الفحص.
-6. `computeHarvestQuantity` — **نفس دالة `collectConvoy` حرفياً** — لكن بلا ضرب `convoyValueRatio` (القيمة الكاملة).
+6. `computeHarvestQuantity` — **نفس دالة `collectConvoy` حرفياً** — لكن بلا معامل حمولة العربة (قيمة حصادة كاملة).
 7. يحدّث `resources.<type>`/`gold`، `dailyCounters` (العدّاد + خريطة الحقول المحصودة)، و`private/harvestState.lastKnownLocation` بكتابة واحدة (`batch`).
 
 ---

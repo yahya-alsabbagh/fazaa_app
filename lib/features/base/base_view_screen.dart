@@ -26,27 +26,28 @@ const _kGroundAsset = 'assets/images/base/base_ground.jpg';
 const double _kGroundAspect = 1536 / 1024;
 const Color _kSea = Color(0xFF033266);
 
-/// الجزء الظاهر من عرض الرسمة بالموبايل الطولي: الأرض تتكبّر لحد ما المباني
-/// تبين بحجم ينضغط بسهولة، وكل الأماكن تبقى داخل الشاشة، والسور على الجانبين
-/// ينشاف بالسحب.
-const double _kFieldWidthFraction = 0.64;
+/// الجزء الظاهر من عرض الرسمة على الهاتف الطولي: تُكبَّر الأرض حتى تظهر المباني
+/// بحجم يسهل الضغط عليه، وتبقى كل أماكن المباني ولوحات أسمائها داخل الشاشة،
+/// ويظهر طرفا السور بالسحب.
+const double _kFieldWidthFraction = 0.7;
 
 /// مركز القيادة بوسط الساحة.
-const Offset _kHqCenter = Offset(0.5, 0.47);
-const double _kHqSize = 0.16;
+const Offset _kHqCenter = Offset(0.5, 0.43);
+const double _kHqSize = 0.15;
 
-/// أماكن المباني على الأرض (نسبة من العرض والارتفاع). ترتيبها ثابت: مبنى
-/// بـ`baseSlot` ياخذ مكانه، والباقي ياخذون الأماكن الفاضية حسب `order`.
-/// الأماكن مرتبطة بالرسمة نفسها، فتتغير وياها لما تتبدل الأرض.
+/// أماكن المباني الثمانية على الأرض (نسبة من العرض والارتفاع): ثلاثة صفوف على
+/// جانبي مركز القيادة، وموقع فوقه وآخر تحته. المبنى ذو `baseSlot` يأخذ مكانه،
+/// والباقي يأخذ الأماكن الفارغة حسب `order`. الأماكن مرتبطة بالرسمة نفسها،
+/// فتتغير معها إذا تبدّلت الأرض.
 const List<Offset> _kBuildingSlots = [
-  Offset(0.31, 0.28),
-  Offset(0.69, 0.28),
-  Offset(0.26, 0.49),
-  Offset(0.74, 0.49),
-  Offset(0.31, 0.675),
-  Offset(0.69, 0.675),
-  Offset(0.5, 0.2),
-  Offset(0.5, 0.725),
+  Offset(0.29, 0.265),
+  Offset(0.71, 0.265),
+  Offset(0.255, 0.455),
+  Offset(0.745, 0.455),
+  Offset(0.29, 0.68),
+  Offset(0.71, 0.68),
+  Offset(0.5, 0.185),
+  Offset(0.5, 0.68),
 ];
 
 /// مواقع الأبراج الـ12 على سور الأرض (نسبة من العرض والارتفاع)، مرتبة حسب
@@ -69,9 +70,9 @@ const List<Offset> kTowerSlots = [
 ];
 const double _kTowerMarkerSize = 0.05;
 
-/// عرض منطقة المبنى ولوحة اسمه كنسبة من حجم المبنى، حتى الاسم ما ينقص.
-const double _kTileWidthFactor = 1.8;
-const double _kBuildingSize = 0.115;
+/// عرض منطقة المبنى ولوحة اسمه كنسبة من حجم المبنى، حتى لا يُقصّ الاسم.
+const double _kTileWidthFactor = 2.2;
+const double _kBuildingSize = 0.095;
 
 /// رسومات المباني الاختيارية: `assets/images/buildings/<icon>.png` للمبنى، و
 /// `<icon>_l<n>.png` لشكل يبدي من المستوى n. أي مبنى بلا رسمة يُرسم بالكود.
@@ -493,9 +494,10 @@ class _BuildingTile extends StatelessWidget {
                 ),
                 if (output != null && ready > 0)
                   Positioned(
-                    top: -size * 0.12,
-                    left: 0,
-                    right: 0,
+                    // فوق أعلى المبنى نفسه لا فوقه، حتى لا تغطي لوحة اسم المبنى الذي فوقه.
+                    top: size * 0.1,
+                    left: -size * 0.5,
+                    right: -size * 0.5,
                     child: Center(child: _ProductionBubble(resource: output, amount: ready, full: full, onTap: onCollect)),
                   ),
               ],

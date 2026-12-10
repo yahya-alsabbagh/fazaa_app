@@ -718,9 +718,11 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
   String _formatCountdown(Duration remaining) {
     final total = remaining.isNegative ? 0 : remaining.inSeconds;
-    final minutes = total ~/ 60;
+    final hours = total ~/ 3600;
+    final minutes = (total % 3600) ~/ 60;
     final seconds = total % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    final mmss = '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    return hours > 0 ? '$hours:$mmss' : mmss;
   }
 
   /// يعيد توليد شارات العدّاد التنازلي لكل عربة نشطة — مرة كل ثانية فقط
@@ -779,7 +781,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         resourceArabicName: _resourceArabicNames[field.resourceType] ?? field.resourceType,
         iconAssetPath: iconAssetPath,
         field: field,
-        onSendConvoy: () async {
+        onSendConvoy: (option) async {
           final resourceService = context.read<ResourceService>();
           final config = resourceService.config;
           if (config != null && resourceService.activeConvoyCount >= config.convoyConcurrentLimit) {
@@ -797,7 +799,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                       base.latitude, base.longitude, fieldPos.latitude, fieldPos.longitude) /
                   1000;
           final error =
-              await resourceService.sendConvoy(field.id, resourceType: field.resourceType, straightKm: straightKm);
+              await resourceService.sendConvoy(field.id,
+                  option: option, resourceType: field.resourceType, straightKm: straightKm);
           if (!mounted) return;
           if (error == null) {
             _showSnack('انطلقت العربة! ستصلك المكافأة تلقائياً عند عودتها');
@@ -1454,7 +1457,7 @@ class _ResourceFieldSheet extends StatelessWidget {
   final String resourceArabicName;
   final String? iconAssetPath;
   final ResourceFieldModel field;
-  final VoidCallback onSendConvoy;
+  final ValueChanged<int> onSendConvoy;
   final VoidCallback onHarvest;
 
   const _ResourceFieldSheet({
@@ -1470,7 +1473,10 @@ class _ResourceFieldSheet extends StatelessWidget {
     final position = context.watch<LocationService>().lastPosition;
     final durationSeconds =
         context.read<ResourceService>().config?.harvestChannelDurationSeconds ?? 7;
-    final gatherMinutes = context.read<ResourceService>().config?.convoyGatherMinutes ?? 0;
+    final config = context.read<ResourceService>().config;
+    final options = config?.convoyGatherOptions ?? const <ConvoyGatherOption>[];
+    final hqLevel = context.read<PlayerBaseService>().hqLevel;
+    final perHarvest = config?.harvestValue(field.resourceType, hqLevel) ?? 0;
     var isInsideField = false;
     if (position != null) {
       final playerCell = H3ServiceBase().getH3Index(
@@ -1517,24 +1523,89 @@ class _ResourceFieldSheet extends StatelessWidget {
               durationSeconds: durationSeconds,
               onComplete: onHarvest,
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: onSendConvoy,
-                icon: const Icon(Icons.local_shipping),
-                label: const Text('أرسل عربة'),
-              ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Icon(Icons.local_shipping, color: AppTheme.neonCyan, size: 20),
+                const SizedBox(width: 6),
+                Text('أرسل عربة تجمع لك', style: Theme.of(context).textTheme.titleSmall),
+              ],
             ),
-            if (gatherMinutes > 0) ...[
-              const SizedBox(height: 6),
-              Text(
-                'تجمع العربة ${gatherMinutes % 1 == 0 ? gatherMinutes.toInt() : gatherMinutes} دقائق عند الحقل، ثم تعود بثلث القيمة',
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 0; i < options.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: _ConvoyOptionButton(
+                      option: options[i],
+                      amount: (perHarvest * options[i].multiplier).round(),
+                      resourceName: resourceArabicName,
+                      onTap: () => onSendConvoy(i),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'المدة هي وقت الجمع عند الحقل، ويُضاف إليها وقت الطريق ذهاباً وإياباً',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// زر خيار مدة العربة: المدة والحمولة المتوقعة.
+class _ConvoyOptionButton extends StatelessWidget {
+  final ConvoyGatherOption option;
+  final int amount;
+  final String resourceName;
+  final VoidCallback onTap;
+
+  const _ConvoyOptionButton({
+    required this.option,
+    required this.amount,
+    required this.resourceName,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final h = option.hours;
+    final label = h == 1
+        ? 'ساعة'
+        : h == 2
+            ? 'ساعتان'
+            : h < 1
+                ? '${option.duration.inMinutes} دقيقة'
+                : '${h % 1 == 0 ? h.toInt() : h} ساعات';
+    return Material(
+      color: AppTheme.neonCyan.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
+          ),
+          child: Column(
+            children: [
+              Text(label,
+                  style: const TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 15)),
+              const SizedBox(height: 4),
+              Text('≈ $amount',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+              Text(resourceName, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+            ],
+          ),
         ),
       ),
     );
