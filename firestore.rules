@@ -30,12 +30,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isSignedIn();
 
-      // `gems` و`builders` (المواصفات 17.1) للسيرفر وحده، مثل `resources`.
+      // `gems` و`builders` (المواصفات 17.1) و`extraConvoySlots` (د25) للسيرفر وحده، مثل `resources`.
       allow create: if isSignedIn() && request.auth.uid == uid
-        && !request.resource.data.keys().hasAny(['resources', 'gems', 'builders']);
+        && !request.resource.data.keys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots']);
 
       allow update: if isSignedIn() && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resources', 'gems', 'builders'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['gold'])
           || !('gold' in resource.data)                     // أول تعيين فعلي (_createInitialUser) — مسموح

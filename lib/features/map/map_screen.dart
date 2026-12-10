@@ -812,9 +812,16 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         onSendConvoy: (option) async {
           final resourceService = context.read<ResourceService>();
           final config = resourceService.config;
-          if (config != null && resourceService.activeConvoyCount >= config.convoyConcurrentLimit) {
+          final extra = context.read<ClanService>().extraConvoySlots;
+          final slots = config?.convoySlotsFor(extra);
+          if (config != null && slots != null && resourceService.activeConvoyCount >= slots) {
             Navigator.pop(sheetContext);
-            _showSnack('لديك عربتان بالطريق بالفعل — انتظر عودة إحداهما', isError: true);
+            final locked = config.convoyExtraSlotsMax - extra;
+            _showSnack(
+                locked > 0
+                    ? 'كل عرباتك بالطريق ($slots). يمكنك فتح عربات إضافية من العرض الخاص'
+                    : 'كل عرباتك بالطريق ($slots). انتظر عودة إحداها',
+                isError: true);
             return;
           }
           Navigator.pop(sheetContext);
@@ -1503,6 +1510,44 @@ class _BasePlacementPanel extends StatelessWidget {
   }
 }
 
+/// خانات العربات: المشغولة، والمتاحة، والمقفلة التي يفتحها العرض الخاص (د25).
+class _ConvoySlotsIndicator extends StatelessWidget {
+  const _ConvoySlotsIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    final resources = context.watch<ResourceService>();
+    final config = resources.config!;
+    final slots = config.convoySlotsFor(context.watch<ClanService>().extraConvoySlots);
+    final total = config.convoyConcurrentLimit + config.convoyExtraSlotsMax;
+    final active = resources.activeConvoyCount;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('$active/$slots', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
+        const SizedBox(width: 4),
+        for (var i = 0; i < total; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1.5),
+            child: Icon(
+              i < active
+                  ? Icons.local_shipping
+                  : i < slots
+                      ? Icons.local_shipping_outlined
+                      : Icons.lock_outline,
+              size: 16,
+              color: i < active
+                  ? AppTheme.neonCyan
+                  : i < slots
+                      ? Colors.white60
+                      : const Color(0xFFFFC857),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 // ── Resource Field Bottom Sheet (send-convoy only, phase 1) ───
 class _ResourceFieldSheet extends StatelessWidget {
   final String resourceArabicName;
@@ -1528,6 +1573,8 @@ class _ResourceFieldSheet extends StatelessWidget {
     final options = config?.convoyGatherOptions ?? const <ConvoyGatherOption>[];
     final hqLevel = context.read<PlayerBaseService>().hqLevel;
     final perHarvest = config?.harvestValue(field.resourceType, hqLevel) ?? 0;
+    final extraSlots = context.watch<ClanService>().extraConvoySlots;
+    final lockedSlots = config == null ? 0 : config.convoyExtraSlotsMax - extraSlots.clamp(0, config.convoyExtraSlotsMax);
     var isInsideField = false;
     if (position != null) {
       final playerCell = H3ServiceBase().getH3Index(
@@ -1580,6 +1627,8 @@ class _ResourceFieldSheet extends StatelessWidget {
                 const Icon(Icons.local_shipping, color: AppTheme.neonCyan, size: 20),
                 const SizedBox(width: 6),
                 Text('أرسل عربة تجمع لك', style: Theme.of(context).textTheme.titleSmall),
+                const Spacer(),
+                if (config != null) const _ConvoySlotsIndicator(),
               ],
             ),
             const SizedBox(height: 8),
@@ -1604,6 +1653,14 @@ class _ResourceFieldSheet extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
+            if (config != null && lockedSlots > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${lockedSlots == 1 ? 'عربة إضافية دائمة' : lockedSlots == 2 ? 'عربتان إضافيتان دائمتان' : '$lockedSlots عربات إضافية دائمة'} في العرض الخاص — قريباً',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFFFFC857)),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

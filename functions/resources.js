@@ -10,6 +10,10 @@ const h3 = require("h3-js");
 const { isGuest, guestLimit, REGISTER_HINT } = require("./guest");
 const { requireConfig } = require("./game_rules");
 
+function extraSlotsLabel(n) {
+  return n === 1 ? "عربة إضافية" : n === 2 ? "عربتين إضافيتين" : `${n} عربات إضافية`;
+}
+
 // ── التوليد الحتمي لحقول الموارد ────────────────────────────────
 // نظير حرفي لـ lib/core/utils/resource_field_generator.dart — أي تعديل هنا
 // يجب أن يُطبَّق هناك بالضبط، وإلا رأى العميل حقولاً يرفضها السيرفر.
@@ -128,14 +132,22 @@ exports.sendConvoy = gameCall(async (data, context) => {
   // إعداد اللعبة ووثيقة القاعدة قراءتان مستقلتان تماماً — تُنفَّذان بالتوازي
   // بدل التسلسل لتقليل زمن الانتظار قبل انطلاق العربة فعلياً (بلا أي تغيير
   // بعدد القراءات نفسها، فلا كلفة إضافية بالفوترة).
-  const [config, baseSnap] = await Promise.all([
+  const [config, baseSnap, userSnap] = await Promise.all([
     getGameCoreConfig(),
     db.collection("playerBases").doc(uid).get(),
+    db.collection("users").doc(uid).get(),
   ]);
   if (!baseSnap.exists) {
     throw new functions.https.HttpsError("failed-precondition", "يجب بناء قاعدة أولاً");
   }
   const base = baseSnap.data();
+  // حد العربات المتزامنة = المجانية للجميع + الإضافية المشتراة بالعرض الخاص
+  // (`users/{uid}.extraConvoySlots`، يكتبها السيرفر أو الإدارة وحدهما)، ولا
+  // يتجاوز الإضافي سقفه في الإعدادات (المواصفات د25).
+  const freeSlots = requireConfig(config.convoyConcurrentLimit, "convoyConcurrentLimit");
+  const extraMax = requireConfig(config.convoyExtraSlotsMax, "convoyExtraSlotsMax");
+  const extraSlots = Math.max(0, Math.min(extraMax, Number(userSnap.data()?.extraConvoySlots) || 0));
+  const convoySlots = freeSlots + extraSlots;
 
   // خيار مدة الجمع (على غرار مسيرة الجمع في Whiteout Survival): كلما طالت
   // المدة كبرت الحمولة، بنسبة أقل لكل ساعة حتى يبقى للاعب النشط أفضلية معقولة.
@@ -173,7 +185,7 @@ exports.sendConvoy = gameCall(async (data, context) => {
     db.collection("convoys")
       .where("ownerId", "==", uid)
       .where("status", "==", "enRoute")
-      .limit(config.convoyConcurrentLimit + 1)
+      .limit(convoySlots + 1)
       .get(),
   ]);
   if (dailyCap >= 0) {
@@ -193,8 +205,14 @@ exports.sendConvoy = gameCall(async (data, context) => {
       );
     }
   }
-  if (activeConvoys.size >= config.convoyConcurrentLimit) {
-    throw new functions.https.HttpsError("resource-exhausted", "لديك عربتان بالطريق بالفعل");
+  if (activeConvoys.size >= convoySlots) {
+    const locked = extraMax - extraSlots;
+    throw new functions.https.HttpsError(
+      "resource-exhausted",
+      locked > 0
+        ? `كل عرباتك بالطريق (${convoySlots}). يمكنك فتح ${extraSlotsLabel(locked)} من العرض الخاص`
+        : `كل عرباتك بالطريق (${convoySlots}). انتظر عودة إحداها`
+    );
   }
 
   const [fieldLat, fieldLng] = h3.cellToLatLng(fieldId);

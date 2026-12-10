@@ -172,6 +172,12 @@ class GameConfigModel {
   final int dailyCapConvoyPerResource;
   final int convoyConcurrentLimit;
 
+  /// أقصى عدد من العربات الإضافية التي يفتحها العرض الخاص فوق المجانية (د25).
+  final int convoyExtraSlotsMax;
+
+  /// حد العربات المتزامنة للاعب يملك [extraSlots] عربة إضافية.
+  int convoySlotsFor(int extraSlots) => convoyConcurrentLimit + extraSlots.clamp(0, convoyExtraSlotsMax);
+
   /// احتمال وجود حقل مورد بكل خلية H3 (0-100). عند دقة 9 تتباعد مراكز
   /// الخلايا ~300م، فقيمة 100 = حقل بكل خلية = أكثف توزيع ممكن.
   /// يجب أن يطابق ما يقرأه السيرفر بـfunctions/resources.js تماماً.
@@ -235,6 +241,7 @@ class GameConfigModel {
     required this.resourceHaloColor,
     required this.dailyCapConvoyPerResource,
     required this.convoyConcurrentLimit,
+    required this.convoyExtraSlotsMax,
     required this.resourceDensityPercent,
     required this.resourceSpawnRatio,
     required this.harvestChannelDurationSeconds,
@@ -264,6 +271,7 @@ class GameConfigModel {
       resourceHaloColor: haloColorRaw.map((k, v) => MapEntry(k, (v as num).toInt())),
       dailyCapConvoyPerResource: (data['dailyCapConvoyPerResource'] as num?)?.toInt() ?? 8,
       convoyConcurrentLimit: (data['convoyConcurrentLimit'] as num?)?.toInt() ?? 2,
+      convoyExtraSlotsMax: (data['convoyExtraSlotsMax'] as num?)?.toInt() ?? 0,
       resourceDensityPercent:
           ((data['resourceDensityPercent'] as num?)?.toDouble() ?? 100).clamp(0.0, 100.0),
       resourceSpawnRatio: spawnRatioRaw.map((k, v) => MapEntry(k, (v as num).toDouble())),
