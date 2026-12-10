@@ -243,6 +243,73 @@ exports.sendConvoy = gameCall(async (data, context) => {
   };
 });
 
+// ── recallConvoy ──────────────────────────────────────────────────
+// استرجاع العربة قبل انتهاء وقتها (على غرار استدعاء المسيرة في Whiteout Survival):
+// - في طريق الذهاب: تعود من حيث وصلت، بالمدة التي قضتها في الطريق، وبلا حمولة.
+// - أثناء الجمع: تعود فوراً بما جمعته حتى الآن (نسبة الوقت المنقضي من مدة الجمع)،
+//   وتستغرق العودة زمن الطريق كاملاً.
+// - في طريق العودة: لا شيء يُسترجع.
+exports.recallConvoy = gameCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "يجب تسجيل الدخول");
+  }
+  const uid = context.auth.uid;
+  const convoyId = data?.convoyId;
+  if (typeof convoyId !== "string" || !convoyId) {
+    throw new functions.https.HttpsError("invalid-argument", "معرّف عربة غير صالح");
+  }
+  const db = admin.firestore();
+  const convoyRef = db.collection("convoys").doc(convoyId);
+  const ts = (ms) => admin.firestore.Timestamp.fromMillis(ms);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(convoyRef);
+    if (!snap.exists || snap.data().ownerId !== uid) {
+      throw new functions.https.HttpsError("not-found", "العربة غير موجودة");
+    }
+    const convoy = snap.data();
+    if (convoy.status !== "enRoute") {
+      throw new functions.https.HttpsError("failed-precondition", "تم استلام هذه العربة مسبقاً");
+    }
+    const now = Date.now();
+    const departAt = convoy.departAt.toMillis();
+    const arriveAt = convoy.arriveAtFieldAt.toMillis();
+    const gatherEndsAt = (convoy.gatherEndsAt || convoy.arriveAtFieldAt).toMillis();
+    if (now >= gatherEndsAt) {
+      throw new functions.https.HttpsError("failed-precondition", "العربة في طريق العودة بالفعل");
+    }
+    const loadMultiplier = requireConfig(convoy.loadMultiplier, "convoy.loadMultiplier");
+
+    let patch;
+    if (now < arriveAt) {
+      const elapsed = now - departAt;
+      patch = {
+        arriveAtFieldAt: ts(now),
+        gatherEndsAt: ts(now),
+        returnAt: ts(now + elapsed),
+        // نسبة ما قطعته من الطريق قبل أن تعود، ليرسم العميل العودة من موضعها.
+        turnFraction: arriveAt > departAt ? elapsed / (arriveAt - departAt) : 0,
+        loadMultiplier: 0,
+      };
+    } else {
+      const gathered = gatherEndsAt > arriveAt ? (now - arriveAt) / (gatherEndsAt - arriveAt) : 1;
+      const oneWay = convoy.oneWayDurationMs ?? (arriveAt - departAt);
+      patch = {
+        gatherEndsAt: ts(now),
+        returnAt: ts(now + oneWay),
+        loadMultiplier: loadMultiplier * gathered,
+      };
+    }
+    patch.plannedLoadMultiplier = loadMultiplier;
+    patch.recalledAt = ts(now);
+    tx.update(convoyRef, patch);
+    return {
+      returnAt: patch.returnAt.toMillis(),
+      loadMultiplier: patch.loadMultiplier,
+    };
+  });
+});
+
 // ── collectConvoy ─────────────────────────────────────────────────
 exports.collectConvoy = gameCall(async (data, context) => {
   if (!context.auth) {

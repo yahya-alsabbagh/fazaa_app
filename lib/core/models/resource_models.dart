@@ -44,6 +44,15 @@ class ConvoyModel {
   final int? quantity;
   final int? critTier;
 
+  /// معامل الحمولة (قيمة حصادة بالحضور × المعامل). بعد الاسترجاع يصبح ما جُمع فعلاً.
+  final double loadMultiplier;
+
+  /// إذا استُرجعت في طريق الذهاب: نسبة ما قطعته من الطريق قبل أن تعود.
+  final double? turnFraction;
+
+  /// استُرجعت قبل انتهاء وقتها.
+  final bool recalled;
+
   const ConvoyModel({
     required this.id,
     required this.fieldId,
@@ -56,6 +65,9 @@ class ConvoyModel {
     required this.status,
     this.quantity,
     this.critTier,
+    this.loadMultiplier = 0,
+    this.turnFraction,
+    this.recalled = false,
   }) : gatherEndsAt = gatherEndsAt ?? arriveAtFieldAt;
 
   bool get isEnRoute => status == 'enRoute';
@@ -80,7 +92,22 @@ class ConvoyModel {
       status: data['status'] as String? ?? 'enRoute',
       quantity: (data['quantity'] as num?)?.toInt(),
       critTier: (data['critTier'] as num?)?.toInt(),
+      loadMultiplier: (data['loadMultiplier'] as num?)?.toDouble() ?? 0,
+      turnFraction: (data['turnFraction'] as num?)?.toDouble(),
+      recalled: data['recalledAt'] != null,
     );
+  }
+
+  /// يمكن استرجاعها: ما زالت في طريق الذهاب أو تجمع عند الحقل.
+  bool get canRecall => isEnRoute && DateTime.now().isBefore(gatherEndsAt);
+
+  /// نسبة ما جمعته حتى الآن من حمولتها الكاملة (0 في طريق الذهاب).
+  double get gatheredFraction {
+    final now = DateTime.now();
+    if (now.isBefore(arriveAtFieldAt)) return 0;
+    final total = gatherEndsAt.difference(arriveAtFieldAt).inMilliseconds;
+    if (total <= 0 || !now.isBefore(gatherEndsAt)) return 1;
+    return now.difference(arriveAtFieldAt).inMilliseconds / total;
   }
 
   /// مرحلة الرحلة: 0..0.5 ذهاب، 0.5 ثابتة أثناء الجمع عند الحقل، 0.5..1 عودة.
@@ -95,6 +122,11 @@ class ConvoyModel {
 
     if (now.isBefore(arriveAtFieldAt)) return 0.5 * leg(departAt, arriveAtFieldAt);
     if (now.isBefore(gatherEndsAt)) return 0.5;
+    final turn = turnFraction;
+    if (turn != null) {
+      // استُرجعت قبل الوصول: تعود من موضعها (نسبة [turn] من الطريق) إلى القاعدة.
+      return 0.5 + (1 - turn * (1 - leg(gatherEndsAt, returnAt))) / 2;
+    }
     return 0.5 + 0.5 * leg(gatherEndsAt, returnAt);
   }
 
@@ -120,10 +152,14 @@ class ConvoyReward {
   final int quantity;
   final int critTier; // 1 = عادي، 2 = ×2، 3 = ×3
 
+  /// true = عربة عادت، false = حصاد بالحضور.
+  final bool fromConvoy;
+
   const ConvoyReward({
     required this.resourceType,
     required this.quantity,
     required this.critTier,
+    this.fromConvoy = true,
   });
 }
 

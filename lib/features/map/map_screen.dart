@@ -38,6 +38,13 @@ class MainMapScreen extends StatefulWidget {
 
 class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   bool _isOverlayOpen = false;
+
+  /// لحظة إغلاق آخر لوحة: الضغطة التي تغلق اللوحة قد تصل للخريطة أيضاً، فتُهمل
+  /// الضغطات على الحقول والعربات لحظة قصيرة بعد الإغلاق.
+  DateTime _sheetClosedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get _mapTapsBlocked =>
+      _isOverlayOpen || DateTime.now().difference(_sheetClosedAt) < const Duration(milliseconds: 450);
   bool _isRoutePushed = false;
   // ── Map Controller ──────────────────────────────────────
   GoogleMapController? _googleMapController;
@@ -167,7 +174,13 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       if (!mounted) return;
       final name = _resourceArabicNames[reward.resourceType] ?? reward.resourceType;
       final crit = reward.critTier > 1 ? ' (حصاد حرج ×${reward.critTier}!)' : '';
-      _showSnack('عادت العربة ومعها ${reward.quantity} $name$crit');
+      if (!reward.fromConvoy) {
+        _showSnack('تم الحصاد: ${reward.quantity} $name$crit');
+      } else if (reward.quantity == 0) {
+        _showSnack('عادت العربة فارغة، فقد استُرجعت قبل أن تبدأ الجمع');
+      } else {
+        _showSnack('عادت العربة ومعها ${reward.quantity} $name$crit');
+      }
     });
   }
 
@@ -771,13 +784,28 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     'gold': 'ذهب',
   };
 
+  /// يفتح لوحة سفلية فوق الخريطة: تتوقف حركة الخريطة طوال فتحها، ولا تصل
+  /// الضغطات التي على اللوحة إلى الخريطة تحتها (PointerInterceptor على الويب).
+  Future<void> _showMapSheet(WidgetBuilder builder) async {
+    if (_mapTapsBlocked) return;
+    setState(() => _isOverlayOpen = true);
+    try {
+      await showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (sheetContext) => PointerInterceptor(child: builder(sheetContext)),
+      );
+    } finally {
+      _sheetClosedAt = DateTime.now();
+      if (mounted) setState(() => _isOverlayOpen = false);
+    }
+  }
+
   void _showResourceFieldSheet(ResourceFieldModel field) {
     final iconAssetPath = context.read<ResourceService>().config?.resourceIconPath[field.resourceType];
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => _ResourceFieldSheet(
+    _showMapSheet(
+      (sheetContext) => _ResourceFieldSheet(
         resourceArabicName: _resourceArabicNames[field.resourceType] ?? field.resourceType,
         iconAssetPath: iconAssetPath,
         field: field,
@@ -812,10 +840,27 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           Navigator.pop(sheetContext);
           final error = await context.read<ResourceService>().harvestResource(field.id);
           if (!mounted) return;
-          if (error == null) {
-            _showSnack('تم الحصاد بنجاح! القيمة الكاملة');
-          } else {
+          // النجاح يُعرض من إشعار المكافأة بالكمية الفعلية.
+          if (error != null) _showSnack(error, isError: true);
+        },
+      ),
+    );
+  }
+
+  /// لوحة العربة: حالتها والوقت المتبقي وما جمعته، وزر الاسترجاع.
+  void _showConvoySheet(String convoyId) {
+    _showMapSheet(
+      (sheetContext) => _ConvoySheet(
+        convoyId: convoyId,
+        resourceNames: _resourceArabicNames,
+        onRecall: (estimate) async {
+          Navigator.pop(sheetContext);
+          final error = await context.read<ResourceService>().recallConvoy(convoyId);
+          if (!mounted) return;
+          if (error != null) {
             _showSnack(error, isError: true);
+          } else {
+            _showSnack(estimate > 0 ? 'استُرجعت العربة، وستعود ومعها نحو $estimate' : 'استُرجعت العربة، وستعود فارغة');
           }
         },
       ),
@@ -961,7 +1006,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         fillColor: Colors.transparent,
         strokeWidth: 0,
         consumeTapEvents: true,
-        onTap: () => openBaseView(context),
+        onTap: () {
+          if (!_mapTapsBlocked) openBaseView(context);
+        },
       ));
     }
 
@@ -1009,6 +1056,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           rotation: heading,
           flat: true,
           zIndexInt: 160,
+          onTap: () => _showConvoySheet(convoy.id),
         ));
 
         // عدّاد تنازلي فوق الشاحنة بالوقت المتبقي حتى محطتها التالية
@@ -1021,6 +1069,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
             icon: BitmapDescriptor.bytes(countdownBytes),
             anchor: const Offset(0.5, 2.2),
             zIndexInt: 170,
+            onTap: () => _showConvoySheet(convoy.id),
           ));
         }
       }
@@ -1037,7 +1086,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               key: const ValueKey('googleMapWidget'),
               // على المتصفح تطلب الخريطة افتراضياً إصبعين للتحريك حتى لا تمنع تمرير
               // الصفحة. اللعبة بملء الشاشة ولا تمرير فيها، فالتحريك بإصبع واحد.
-              webGestureHandling: WebGestureHandling.greedy,
+              // هذا الإعداد يتقدّم على إيقاف الإيماءات أدناه في نسخة الويب، لذلك
+              // يُضبط على none صراحةً عندما تكون لوحة أو شاشة فوق الخريطة.
+              webGestureHandling: (_isOverlayOpen || _isRoutePushed) ? WebGestureHandling.none : WebGestureHandling.greedy,
               style: darkMapStyle,
               onMapCreated: _onMapCreated,
               onCameraMove: (position) {
@@ -1553,6 +1604,147 @@ class _ResourceFieldSheet extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// لوحة عربة على الطريق: الحالة والعدّاد وما جمعته، وزر الاسترجاع (على غرار
+/// استدعاء المسيرة في Whiteout Survival). تتحدث كل ثانية من مستند العربة.
+class _ConvoySheet extends StatefulWidget {
+  final String convoyId;
+  final Map<String, String> resourceNames;
+  final ValueChanged<int> onRecall;
+
+  const _ConvoySheet({required this.convoyId, required this.resourceNames, required this.onRecall});
+
+  @override
+  State<_ConvoySheet> createState() => _ConvoySheetState();
+}
+
+class _ConvoySheetState extends State<_ConvoySheet> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  static String _clock(Duration d) {
+    final total = d.isNegative ? 0 : d.inSeconds;
+    final h = total ~/ 3600, m = (total % 3600) ~/ 60, s = total % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resources = context.watch<ResourceService>();
+    final convoy = resources.myConvoys.where((c) => c.id == widget.convoyId && c.isEnRoute).firstOrNull;
+    final config = resources.config;
+    final hqLevel = context.read<PlayerBaseService>().hqLevel;
+    final now = DateTime.now();
+
+    Widget body;
+    if (convoy == null) {
+      body = const Text('عادت العربة', textAlign: TextAlign.center);
+    } else {
+      final name = widget.resourceNames[convoy.resourceType] ?? convoy.resourceType;
+      final perHarvest = config?.harvestValue(convoy.resourceType, hqLevel) ?? 0;
+      final full = (perHarvest * convoy.loadMultiplier).round();
+      final gathering = convoy.isGathering;
+      final outbound = now.isBefore(convoy.arriveAtFieldAt);
+      final gathered = (perHarvest * convoy.loadMultiplier * convoy.gatheredFraction).round();
+      final (String phase, String carry) = outbound
+          ? ('في طريق الذهاب إلى الحقل', 'الحمولة الكاملة عند انتهاء الجمع: نحو $full $name')
+          : gathering
+              ? ('تجمع عند الحقل', 'جمعت حتى الآن نحو $gathered من $full $name')
+              : ('في طريق العودة', full > 0 ? 'تحمل نحو $full $name' : 'تعود فارغة');
+      final recallable = convoy.canRecall && !convoy.id.startsWith('pending_');
+      final recallEstimate = outbound ? 0 : gathered;
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(phase, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(_clock(convoy.nextMilestone.difference(now)),
+              style: const TextStyle(color: AppTheme.neonCyan, fontSize: 28, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(carry, style: const TextStyle(color: Colors.white70, fontSize: 13.5), textAlign: TextAlign.center),
+          if (gathering) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: convoy.gatheredFraction,
+                minHeight: 8,
+                backgroundColor: Colors.white12,
+                valueColor: const AlwaysStoppedAnimation(AppTheme.neonCyan),
+              ),
+            ),
+          ],
+          if (recallable) ...[
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => widget.onRecall(recallEstimate),
+                icon: const Icon(Icons.undo),
+                label: const Text('استرجاع العربة'),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              outbound
+                  ? 'تعود فارغة من مكانها الحالي، بالمدة التي قطعتها'
+                  : 'تعود الآن بما جمعته حتى هذه اللحظة',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      );
+    }
+
+    final name = convoy == null ? '' : (widget.resourceNames[convoy.resourceType] ?? convoy.resourceType);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        decoration: BoxDecoration(
+          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.local_shipping, color: AppTheme.neonCyan),
+                const SizedBox(width: 8),
+                Text(convoy == null ? 'العربة' : 'عربة $name',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppTheme.neonCyan,
+                          fontWeight: FontWeight.bold,
+                        )),
+              ],
+            ),
+            const SizedBox(height: 14),
+            body,
           ],
         ),
       ),
