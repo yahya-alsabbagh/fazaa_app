@@ -21,6 +21,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, int> _resources = const {};
   int _gems = 0;
   BuildersState _builders = BuildersState.empty;
+  int _extraConvoySlots = 0;
 
   bool _isInit = false;
   String _playerName = 'لاعب';
@@ -43,6 +44,9 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   /// الجواهر وحالة العمّال (المواصفات 17.1) — يكتبها السيرفر وحده.
   int get gems => _gems;
   BuildersState get builders => _builders;
+
+  /// العربات الإضافية المفتوحة من العرض الخاص (`users/{uid}.extraConvoySlots`، د25).
+  int get extraConvoySlots => _extraConvoySlots;
 
   @override
   void dispose() {
@@ -130,6 +134,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
             : const {};
         _gems = (data['gems'] as num?)?.toInt() ?? 0;
         _builders = BuildersState.fromMap(data['builders']);
+        _extraConvoySlots = (data['extraConvoySlots'] as num?)?.toInt() ?? 0;
         if (data.containsKey('playerName')) {
           _playerName = data['playerName'];
         } else if (_playerName == 'لاعب') {
@@ -259,6 +264,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
      _userGold = 0;
      _gems = 0;
      _builders = BuildersState.empty;
+     _extraConvoySlots = 0;
      _userLevel = 1;
   }
 
