@@ -23,6 +23,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/map_style.dart';
 import '../../core/utils/marker_generator.dart';
 import '../../core/utils/resource_field_generator.dart';
+import '../../core/utils/smoothed_position.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
@@ -59,8 +60,23 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
 
 
   geo.Position? _lastPosition;
-  Set<Marker> _markers = {};
   bool _isWarRoomMode = false;
+
+  // ── تنعيم حركة اللاعب (SmoothedPosition) ─────────────────
+  final SmoothedPosition _smoothed = SmoothedPosition();
+  LatLng? _displayPos;
+  Timer? _followTimer;
+  int _followTick = 0;
+
+  /// الكاميرا تتبع اللاعب: أيقونته ثابتة بوسط الشاشة والخريطة تنزلق تحتها.
+  /// يتوقف التتبع إذا حرّك اللاعب الخريطة بنفسه، ويعود بزر "موقعي".
+  bool _followMe = true;
+
+  /// مهلة بعد تحريك الكاميرا برمجياً لا يُعدّ فيها ابتعاد الكاميرا تحريكاً
+  /// من اللاعب (الانتقال إلى الموقع قد يمر بنقاط بعيدة).
+  DateTime _followGraceUntil = DateTime.now();
+  Uint8List? _playerDotBytes;
+  BitmapDescriptor? _playerDotDescriptor;
   double _currentZoom = 17.0;
 
   CameraPosition? _initialCamera;
@@ -167,6 +183,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     _resolveInitialCamera();
     _loadBaseIcons();
     _loadTruckIcon();
+    _loadPlayerDot();
 
     // الاستلام يحدث تلقائياً بالخلفية عند عودة العربة، فبلا هذا الإشعار لن
     // يلاحظ اللاعب أنه حصل على موارد إطلاقاً.
@@ -403,19 +420,19 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     }
   }
 
-  Future<void> _onPositionUpdate(geo.Position position) async {
-    // Throttle on web to prevent WebGL crash from noisy GPS
-    if (kIsWeb && _lastPosition != null) {
-      final distance = geo.Geolocator.distanceBetween(
-        _lastPosition!.latitude,
-        _lastPosition!.longitude,
-        position.latitude,
-        position.longitude,
-      );
-      // Ignore updates less than 1 meter apart on Web to save CPU/Memory
-      if (distance < 1.0) return;
+  /// تحديث الكاميرا أثناء الانزلاق: 15 مرة بالثانية تكفي لحركة ناعمة.
+  static const Duration _kFollowTickInterval = Duration(milliseconds: 66);
+
+  void _onPositionUpdate(geo.Position position) {
+    final now = DateTime.now();
+    final target = LatLng(position.latitude, position.longitude);
+    final result = _smoothed.addFix(target, position.accuracy, now);
+    if (result == FixResult.ignored) return;
+    if (result == FixResult.snapped) {
+      _followGraceUntil = now.add(const Duration(milliseconds: 1500));
     }
 
+    // تحديث واحد للشاشة لكل قراءة (لا لكل خطوة انزلاق).
     setState(() {
       _lastPosition = position;
       if (_isPlacingBase && _pendingBasePosition != null) {
@@ -423,31 +440,67 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       }
     });
 
-    _updateMarkers();
-    _recomputeVisibleFields(LatLng(position.latitude, position.longitude), _currentZoom);
+    if (_followMe && !_isWarRoomMode && !_isPlacingBase) {
+      _recomputeVisibleFields(target, _currentZoom);
+    }
+    _startFollowTimer();
+  }
 
-    if (_googleMapController != null && !_isWarRoomMode) {
-      _googleMapController?.animateCamera(
-        CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)),
-      );
+  void _startFollowTimer() {
+    _stepDisplayPosition();
+    if (_followTimer != null) return;
+    _followTimer = Timer.periodic(_kFollowTickInterval, (_) => _stepDisplayPosition());
+  }
+
+  /// يحرّك الموقع المعروض خطوة على المقطع الحالي. أثناء التتبع تتحرك الكاميرا
+  /// وحدها (بلا إعادة بناء الشاشة)، وبدونه تتحرك علامة اللاعب خمس مرات بالثانية.
+  void _stepDisplayPosition() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final pos = _smoothed.positionAt(now);
+    if (pos == null) return;
+    _displayPos = pos;
+    final settled = _smoothed.isSettledAt(now);
+
+    final following = _followMe && !_isWarRoomMode && !_isPlacingBase;
+    if (following) {
+      _googleMapController?.moveCamera(CameraUpdate.newLatLng(pos));
+    } else if (settled || _followTick++ % 3 == 0) {
+      setState(() {});
+    }
+
+    if (settled) {
+      _followTimer?.cancel();
+      _followTimer = null;
     }
   }
 
-  void _updateMarkers() {
-    final Set<Marker> newMarkers = {};
+  /// يشغّل التتبع أو يوقفه. عند التشغيل تنتقل الكاميرا إلى اللاعب.
+  void _setFollow(bool follow) {
+    if (_followMe == follow) return;
+    setState(() => _followMe = follow);
+    if (follow) _followGraceUntil = DateTime.now().add(const Duration(milliseconds: 1500));
+  }
 
-    // Blue dot (My Location)
-    if (_lastPosition != null) {
-      newMarkers.add(Marker(
-        markerId: const MarkerId('my_location'),
-        position: LatLng(_lastPosition!.latitude, _lastPosition!.longitude),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan),
-        zIndexInt: 100,
-      ));
+  /// يوقف التتبع إذا ابتعد مركز الكاميرا عن اللاعب أكثر مما تبرره حركة
+  /// الانزلاق نفسها، أي أن اللاعب سحب الخريطة بإصبعه.
+  void _detectManualPan(CameraPosition position) {
+    final me = _displayPos;
+    if (!_followMe || me == null || _isWarRoomMode || _isPlacingBase) return;
+    if (DateTime.now().isBefore(_followGraceUntil)) return;
+    final offMeters = geo.Geolocator.distanceBetween(
+        me.latitude, me.longitude, position.target.latitude, position.target.longitude);
+    if (offMeters > _metersPerPixel(position.zoom, me.latitude) * 60) {
+      _setFollow(false);
     }
+  }
 
+  Future<void> _loadPlayerDot() async {
+    final bytes = await MarkerGenerator.createPlayerDot();
+    if (!mounted) return;
     setState(() {
-      _markers = newMarkers;
+      _playerDotBytes = bytes;
+      _playerDotDescriptor = BitmapDescriptor.bytes(bytes, imagePixelRatio: 2);
     });
   }
 
@@ -528,7 +581,17 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     });
   }
 
+  /// يرجع الكاميرا إلى اللاعب إذا كان التتبع فعّالاً، لأن أيقونته أثناء
+  /// التتبع مرسومة بوسط الشاشة.
+  void _recenterIfFollowing() {
+    final me = _displayPos;
+    if (!_followMe || me == null) return;
+    _followGraceUntil = DateTime.now().add(const Duration(milliseconds: 1500));
+    _googleMapController?.moveCamera(CameraUpdate.newLatLng(me));
+  }
+
   void _cancelBasePlacement() {
+    _recenterIfFollowing();
     setState(() {
       _isPlacingBase = false;
       _pendingBasePosition = null;
@@ -551,6 +614,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     if (!mounted) return;
 
     if (error == null) {
+      _recenterIfFollowing();
       setState(() {
         _isPlacingBase = false;
         _pendingBasePosition = null;
@@ -582,6 +646,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     _rewardSub?.cancel();
     _convoyAnimationTimer?.cancel();
     _convoyPositionTimer?.cancel();
+    _followTimer?.cancel();
     _googleMapController?.dispose();
     super.dispose();
   }
@@ -610,23 +675,13 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         CameraUpdate.zoomTo(9.5),
       );
     } else {
-      if (position != null) {
-        // If we are already near the target, do nothing.
-        if (_lastPosition != null) {
-          final dist = geo.Geolocator.distanceBetween(
-            _lastPosition!.latitude, _lastPosition!.longitude,
-            position.latitude, position.longitude
-          );
-          if (dist < 5.0) return; // Already there
-        }
-        
-        _googleMapController?.animateCamera(
-          CameraUpdate.newCameraPosition(
-            CameraPosition(
-              target: LatLng(position.latitude, position.longitude),
-              zoom: 16.0,
-            ),
-          ),
+      final target = _displayPos ?? (position != null ? LatLng(position.latitude, position.longitude) : null);
+      if (target != null) {
+        // العودة من غرفة العمليات ترجع التتبع.
+        setState(() => _followMe = true);
+        _followGraceUntil = DateTime.now().add(const Duration(milliseconds: 1500));
+        _googleMapController?.moveCamera(
+          CameraUpdate.newCameraPosition(CameraPosition(target: target, zoom: 16.0)),
         );
       }
     }
@@ -671,11 +726,13 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     }
 
     if (targetLatLng != null) { // ignore: unnecessary_null_comparison
-      // Use moveCamera for instant response without web animation lag!
+      // زر "موقعي" يرجع التتبع، والكاميرا تنتقل إلى الموقع المعروض نفسه.
+      _setFollow(true);
+      _followGraceUntil = DateTime.now().add(const Duration(milliseconds: 1500));
       _googleMapController?.moveCamera(
         CameraUpdate.newCameraPosition(
           CameraPosition(
-            target: targetLatLng,
+            target: _displayPos ?? targetLatLng,
             zoom: _kGroundLevelZoom,
           ),
         ),
@@ -692,6 +749,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     if (_isWarRoomMode) {
       setState(() => _isWarRoomMode = false);
     }
+    // القاعدة قد تكون بعيدة عن اللاعب، فالتتبع يتوقف حتى يضغط "موقعي".
+    _setFollow(false);
 
     _googleMapController?.moveCamera(
       CameraUpdate.newCameraPosition(
@@ -884,12 +943,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     );
   }
 
-  void _onMapCreated(GoogleMapController controller) async {
+  void _onMapCreated(GoogleMapController controller) {
     _googleMapController = controller;
-
-    if (_lastPosition != null) {
-      _updateMarkers();
-    }
   }
 
   // ── Build ───────────────────────────────────────────────
@@ -1083,6 +1138,20 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     }
     _manageConvoyAnimationTimer(convoyMarkers.isNotEmpty);
 
+    // أثناء التتبع تُرسم أيقونة اللاعب ثابتة بوسط الشاشة (أدناه)، وبدونه
+    // علامة على الخريطة بموقعه المعروض.
+    final followingNow = _followMe && !_isWarRoomMode && !_isPlacingBase;
+    final Set<Marker> myLocationMarkers = {};
+    if (!followingNow && _displayPos != null && _playerDotDescriptor != null) {
+      myLocationMarkers.add(Marker(
+        markerId: const MarkerId('my_location'),
+        position: _displayPos!,
+        icon: _playerDotDescriptor!,
+        anchor: const Offset(0.5, 0.5),
+        zIndexInt: 100,
+      ));
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       body: Stack(
@@ -1102,8 +1171,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 _lastCameraPosition = position;
                 if ((position.zoom - _currentZoom).abs() >= 1.0) {
                   _currentZoom = position.zoom;
-                  _updateMarkers();
                 }
+                _detectManualPan(position);
                 if (_isPlacingBase) {
                   _onPlacementCameraMove(position);
                 }
@@ -1116,11 +1185,12 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 if (cam != null) _recomputeVisibleFields(cam.target, cam.zoom);
               },
               initialCameraPosition: _initialCamera!,
-              markers: {..._markers, ...convoyMarkers, ...baseLevelBadgeMarkers},
+              markers: {...myLocationMarkers, ...convoyMarkers, ...baseLevelBadgeMarkers},
               groundOverlays: allGroundOverlays,
               circles: resourceFieldTapZones,
               polylines: convoyRoutes,
-              myLocationEnabled: true, // Native blue dot works best
+              // علامة اللاعب مرسومة بالكود (انظر _displayPos)، فلا نقطة أصلية فوقها.
+              myLocationEnabled: false,
               myLocationButtonEnabled: false,
               compassEnabled: false,
               mapToolbarEnabled: false,
@@ -1129,6 +1199,14 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               zoomGesturesEnabled: !(_isOverlayOpen || _isRoutePushed),
               rotateGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
               tiltGesturesEnabled: !kIsWeb && !(_isOverlayOpen || _isRoutePushed),
+            ),
+
+          // ── أيقونة اللاعب أثناء التتبع: ثابتة بالوسط والخريطة تنزلق تحتها ──
+          if (followingNow && _displayPos != null && _playerDotBytes != null)
+            IgnorePointer(
+              child: Center(
+                child: Image.memory(_playerDotBytes!, width: 26, height: 26, gaplessPlayback: true),
+              ),
             ),
 
           // ── Screen-fixed base pin while placing ───────────
