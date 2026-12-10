@@ -63,12 +63,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         Text(
                           'فزعة',
                           style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            color: AppTheme.neonCyan,
+                            color: AppTheme.accent,
                             fontSize: 72,
                             fontWeight: FontWeight.w900,
                             shadows: [
                               BoxShadow(
-                                color: AppTheme.neonCyan.withValues(alpha: 0.8),
+                                color: AppTheme.shadow,
                                 blurRadius: 30,
                                 spreadRadius: 5,
                               ),
@@ -78,13 +78,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         Text(
                           '2177',
                           style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                            color: Colors.orangeAccent,
+                            color: AppTheme.warning,
                             fontSize: 28,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 4,
                             shadows: [
                               BoxShadow(
-                                color: Colors.orangeAccent.withValues(alpha: 0.5),
+                                color: AppTheme.shadow,
                                 blurRadius: 10,
                                 spreadRadius: 2,
                               ),
@@ -172,12 +172,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             color: AppTheme.surfaceDark.withValues(alpha: 0.9),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: Colors.orangeAccent,
+                              color: AppTheme.warning,
                               width: 2,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.orangeAccent.withValues(alpha: 0.5),
+                                color: AppTheme.shadow,
                                 blurRadius: _glowAnimation.value,
                                 spreadRadius: _glowAnimation.value / 4,
                               ),
@@ -187,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             child: Text(
                               'الدخول كضيف',
                               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                color: Colors.orangeAccent,
+                                color: AppTheme.warning,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 1,
                               ),
@@ -227,10 +227,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         decoration: BoxDecoration(
           color: AppTheme.surfaceDark.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.5)),
+          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.5)),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.neonCyan.withValues(alpha: 0.1),
+              color: AppTheme.shadow,
               blurRadius: 10,
               spreadRadius: 1,
             ),
@@ -248,7 +248,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               ),
             ),
             const SizedBox(width: 12),
-            Icon(icon, color: AppTheme.neonCyan, size: 22),
+            Icon(icon, color: AppTheme.accent, size: 22),
           ],
         ),
       ),
@@ -271,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             return Text(
               cuneiform.split(' ')[index % cuneiform.split(' ').length],
               style: const TextStyle(
-                color: AppTheme.neonCyan,
+                color: AppTheme.accent,
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
               ),
@@ -302,7 +302,7 @@ class ZigguratPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = AppTheme.neonCyan
+      ..color = AppTheme.accent
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 
@@ -356,7 +356,7 @@ class ZigguratPainter extends CustomPainter {
     
     // Add glowing circles at corners
     final glowPaint = Paint()
-      ..color = AppTheme.neonCyan
+      ..color = AppTheme.accent
       ..style = PaintingStyle.fill;
       
     canvas.drawCircle(Offset(stepWidth * 3, size.height - (stepHeight * 3)), 4, glowPaint);

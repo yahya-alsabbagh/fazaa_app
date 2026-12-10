@@ -147,7 +147,7 @@ jitterOffsetMeters = إزاحة بصرية (شمال/شرق) عن مركز ال�
 - **`_HoldToHarvestButton`**: أول نمط "ضغط مطوّل بمؤقت" بالمشروع — `GestureDetector.onLongPressDown/Up/Cancel` يشغّل `AnimationController` بمدة `harvestChannelDurationSeconds`، مع شريط تقدّم داخل الزر نفسه. إن تحوّل موقع اللاعب خارج حدود الحقل أثناء الضغط (`enabled` يتحوّل false حياً)، يُلغى التقدّم فوراً بلا استئناف جزئي. عند اكتمال المدة كاملة يستدعي `ResourceService.harvestResource`.
 
 ### [lib/core/utils/marker_generator.dart](../lib/core/utils/marker_generator.dart)
-- `createResourceFieldOverlay`: هالة نيونية متدرجة + حلقة + أيقونة المورد (قطر واقعي 100م، دقة رسم نسيج 256 بكسل — الهالة نفسها تُرسَم بأمتار حقيقية عبر حدود `GroundOverlay` وليست متأثرة بدقة النسيج إطلاقاً)، تُولَّد مرة واحدة لكل نوع.
+- `createResourceFieldOverlay`: هالة متدرجة + حلقة + أيقونة المورد (قطر واقعي 100م، دقة رسم نسيج 256 بكسل — الهالة نفسها تُرسَم بأمتار حقيقية عبر حدود `GroundOverlay` وليست متأثرة بدقة النسيج إطلاقاً)، تُولَّد مرة واحدة لكل نوع.
 - `createCountdownLabel`: نص "MM:SS" على شارة داكنة صغيرة، يُعاد توليده كل ثانية فقط أثناء رحلة عربة نشطة.
 
 ### [lib/core/services/resource_service.dart](../lib/core/services/resource_service.dart)

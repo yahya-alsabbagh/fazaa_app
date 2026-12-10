@@ -487,7 +487,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
             'تعذر تحديد موقعك الحالي، تأكد من تفعيل GPS وحاول مرة أخرى',
             textAlign: TextAlign.center,
           ),
-          backgroundColor: AppTheme.cyberRed,
+          backgroundColor: AppTheme.danger,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -559,7 +559,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('تم تثبيت قاعدتك بنجاح!', textAlign: TextAlign.center),
-          backgroundColor: Colors.green,
+          backgroundColor: AppTheme.successFill,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -568,7 +568,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(error, textAlign: TextAlign.center),
-          backgroundColor: AppTheme.cyberRed,
+          backgroundColor: AppTheme.danger,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -660,7 +660,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 style: TextStyle(fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center,
               ),
-              backgroundColor: AppTheme.cyberRed,
+              backgroundColor: AppTheme.danger,
               duration: Duration(seconds: 3),
               behavior: SnackBarBehavior.floating,
             ),
@@ -878,7 +878,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message, textAlign: TextAlign.center),
-        backgroundColor: isError ? AppTheme.cyberRed : Colors.green,
+        backgroundColor: isError ? AppTheme.danger : AppTheme.successFill,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -903,7 +903,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(color: AppTheme.neonCyan),
+              const CircularProgressIndicator(color: AppTheme.accent),
               const SizedBox(height: 16),
               Text(
                 'جاري تحديد موقعك الحالي...',
@@ -1038,7 +1038,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         convoyRoutes.add(Polyline(
           polylineId: PolylineId('convoy_route_${convoy.id}'),
           points: [base, fieldPos],
-          color: const Color(0xFF00E676).withValues(alpha: 0.55),
+          color: const Color(0xCC4E6B2A),
           width: 2,
           zIndex: 120,
         ));
@@ -1096,7 +1096,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               // هذا الإعداد يتقدّم على إيقاف الإيماءات أدناه في نسخة الويب، لذلك
               // يُضبط على none صراحةً عندما تكون لوحة أو شاشة فوق الخريطة.
               webGestureHandling: (_isOverlayOpen || _isRoutePushed) ? WebGestureHandling.none : WebGestureHandling.greedy,
-              style: darkMapStyle,
+              style: warmMapStyle,
               onMapCreated: _onMapCreated,
               onCameraMove: (position) {
                 _lastCameraPosition = position;
@@ -1196,11 +1196,11 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side:
-                        const BorderSide(color: AppTheme.neonCyan, width: 1.5),
+                        const BorderSide(color: AppTheme.accent, width: 1.5),
                   ),
                   child: Icon(
                     _isWarRoomMode ? Icons.person_pin_circle : Icons.public,
-                    color: AppTheme.neonCyan,
+                    color: AppTheme.accent,
                   ),
                 ),
                 if (baseService.hasBase && baseService.myBase != null) ...[
@@ -1211,11 +1211,11 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                     backgroundColor: AppTheme.surfaceDark,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: AppTheme.neonCyan, width: 1.5),
+                      side: const BorderSide(color: AppTheme.accent, width: 1.5),
                     ),
                     child: const Icon(
                       Icons.cottage,
-                      color: AppTheme.neonCyan,
+                      color: AppTheme.accent,
                     ),
                   ),
                 ],
@@ -1227,11 +1227,11 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side:
-                        const BorderSide(color: AppTheme.neonCyan, width: 1.5),
+                        const BorderSide(color: AppTheme.accent, width: 1.5),
                   ),
                   child: const Icon(
                     Icons.my_location,
-                    color: AppTheme.neonCyan,
+                    color: AppTheme.accent,
                   ),
                 ),
                 if (!baseService.hasBase && !_isPlacingBase) ...[
@@ -1239,7 +1239,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                   FloatingActionButton(
                     heroTag: 'buildBaseBtn',
                     onPressed: _showBuildBasePrompt,
-                    backgroundColor: AppTheme.cyberRed,
+                    backgroundColor: AppTheme.danger,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                       side: const BorderSide(color: Colors.white, width: 1.5),
@@ -1267,10 +1267,10 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               decoration: BoxDecoration(
                 color: AppTheme.surfaceDark.withValues(alpha: 0.90),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+                border: Border.all(color: AppTheme.accent, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.neonCyan.withValues(alpha: 0.15),
+                    color: AppTheme.shadow,
                     blurRadius: 20,
                     offset: const Offset(0, 5),
                   ),
@@ -1368,10 +1368,10 @@ class _BuildBaseDialog extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppTheme.neonCyan, width: 2),
+            border: Border.all(color: AppTheme.accent, width: 2),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.neonCyan.withValues(alpha: 0.25),
+                color: AppTheme.shadow,
                 blurRadius: 24,
                 spreadRadius: 2,
               ),
@@ -1389,7 +1389,7 @@ class _BuildBaseDialog extends StatelessWidget {
               Text(
                 'ابنِ قاعدتك الأساسية!',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: AppTheme.neonCyan,
+                      color: AppTheme.accent,
                       fontWeight: FontWeight.bold,
                     ),
                 textAlign: TextAlign.center,
@@ -1454,7 +1454,7 @@ class _BasePlacementPanel extends StatelessWidget {
           color: AppTheme.surfaceDark.withValues(alpha: 0.95),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isValid ? Colors.greenAccent : AppTheme.cyberRed,
+            color: isValid ? AppTheme.success : AppTheme.danger,
             width: 1.5,
           ),
         ),
@@ -1465,7 +1465,7 @@ class _BasePlacementPanel extends StatelessWidget {
               children: [
                 Icon(
                   isValid ? Icons.check_circle : Icons.error_outline,
-                  color: isValid ? Colors.greenAccent : AppTheme.cyberRed,
+                  color: isValid ? AppTheme.success : AppTheme.danger,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -1473,7 +1473,7 @@ class _BasePlacementPanel extends StatelessWidget {
                   child: Text(
                     isValid ? 'الموقع صالح — حرّك الخريطة لضبط الموقع ثم ثبّت' : errorMessage!,
                     style: TextStyle(
-                      color: isValid ? Colors.greenAccent : AppTheme.cyberRed,
+                      color: isValid ? AppTheme.success : AppTheme.danger,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
@@ -1537,10 +1537,10 @@ class _ConvoySlotsIndicator extends StatelessWidget {
                       : Icons.lock_outline,
               size: 16,
               color: i < active
-                  ? AppTheme.neonCyan
+                  ? AppTheme.accent
                   : i < slots
                       ? Colors.white60
-                      : const Color(0xFFFFC857),
+                      : AppTheme.gold,
             ),
           ),
       ],
@@ -1590,7 +1590,7 @@ class _ResourceFieldSheet extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+          border: Border.all(color: AppTheme.accent, width: 1.5),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1598,12 +1598,12 @@ class _ResourceFieldSheet extends StatelessWidget {
             if (iconAssetPath != null)
               Image.asset(iconAssetPath!, width: 72, height: 72)
             else
-              const Icon(Icons.diamond, color: AppTheme.neonCyan, size: 56),
+              const Icon(Icons.diamond, color: AppTheme.accent, size: 56),
             const SizedBox(height: 12),
             Text(
               'حقل $resourceArabicName',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppTheme.neonCyan,
+                    color: AppTheme.accent,
                     fontWeight: FontWeight.bold,
                   ),
             ),
@@ -1624,7 +1624,7 @@ class _ResourceFieldSheet extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(Icons.local_shipping, color: AppTheme.neonCyan, size: 20),
+                const Icon(Icons.local_shipping, color: AppTheme.accent, size: 20),
                 const SizedBox(width: 6),
                 Text('أرسل عربة تجمع لك', style: Theme.of(context).textTheme.titleSmall),
                 const Spacer(),
@@ -1657,7 +1657,7 @@ class _ResourceFieldSheet extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 '${lockedSlots == 1 ? 'عربة إضافية دائمة' : lockedSlots == 2 ? 'عربتان إضافيتان دائمتان' : '$lockedSlots عربات إضافية دائمة'} في العرض الخاص — قريباً',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFFFFC857)),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppTheme.gold),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -1736,7 +1736,7 @@ class _ConvoySheetState extends State<_ConvoySheet> {
           Text(phase, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           Text(_clock(convoy.nextMilestone.difference(now)),
-              style: const TextStyle(color: AppTheme.neonCyan, fontSize: 28, fontWeight: FontWeight.bold)),
+              style: const TextStyle(color: AppTheme.accent, fontSize: 28, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           Text(carry, style: const TextStyle(color: Colors.white70, fontSize: 13.5), textAlign: TextAlign.center),
           if (gathering) ...[
@@ -1747,7 +1747,7 @@ class _ConvoySheetState extends State<_ConvoySheet> {
                 value: convoy.gatheredFraction,
                 minHeight: 8,
                 backgroundColor: Colors.white12,
-                valueColor: const AlwaysStoppedAnimation(AppTheme.neonCyan),
+                valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
               ),
             ),
           ],
@@ -1783,7 +1783,7 @@ class _ConvoySheetState extends State<_ConvoySheet> {
         decoration: BoxDecoration(
           color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+          border: Border.all(color: AppTheme.accent, width: 1.5),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1791,11 +1791,11 @@ class _ConvoySheetState extends State<_ConvoySheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.local_shipping, color: AppTheme.neonCyan),
+                const Icon(Icons.local_shipping, color: AppTheme.accent),
                 const SizedBox(width: 8),
                 Text(convoy == null ? 'العربة' : 'عربة $name',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppTheme.neonCyan,
+                          color: AppTheme.accent,
                           fontWeight: FontWeight.bold,
                         )),
               ],
@@ -1834,7 +1834,7 @@ class _ConvoyOptionButton extends StatelessWidget {
                 ? '${option.duration.inMinutes} دقيقة'
                 : '${h % 1 == 0 ? h.toInt() : h} ساعات';
     return Material(
-      color: AppTheme.neonCyan.withValues(alpha: 0.08),
+      color: AppTheme.accent.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -1843,12 +1843,12 @@ class _ConvoyOptionButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
+            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.6)),
           ),
           child: Column(
             children: [
               Text(label,
-                  style: const TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 15)),
+                  style: const TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 15)),
               const SizedBox(height: 4),
               Text('≈ $amount',
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
@@ -1925,7 +1925,7 @@ class _HoldToHarvestButtonState extends State<_HoldToHarvestButton>
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.enabled ? AppTheme.neonCyan : Colors.grey;
+    final color = widget.enabled ? AppTheme.accent : Colors.grey;
     return GestureDetector(
       onLongPressDown: (_) => _start(),
       onLongPressUp: _cancel,
@@ -1986,7 +1986,7 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const goldColor = Colors.amber; // Matching Profile Gold
+    const goldColor = AppTheme.gold; // Matching Profile Gold
     return InkWell(
       onTap: onTap,
       splashColor: goldColor.withValues(alpha: 0.2),
@@ -2012,7 +2012,7 @@ class _NavButton extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: Colors.red,
+                        color: AppTheme.dangerFill,
                         shape: BoxShape.circle,
                         border: Border.all(color: AppTheme.surfaceDark, width: 1.0),
                       ),

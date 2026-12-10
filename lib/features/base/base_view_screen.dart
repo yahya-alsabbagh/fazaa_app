@@ -320,7 +320,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(text, textAlign: TextAlign.center),
-        backgroundColor: error ? AppTheme.cyberRed : Colors.green.shade700,
+        backgroundColor: error ? AppTheme.danger : AppTheme.successFill,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ));
@@ -347,7 +347,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
         decoration: BoxDecoration(
           color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
+          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.6)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -357,13 +357,13 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text('قاعدتي',
-                      style: TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold, fontSize: 18)),
+                      style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 18)),
                 ),
-                const Icon(Icons.diamond, size: 16, color: Color(0xFFB47CFF)),
+                const Icon(Icons.diamond, size: 16, color: AppTheme.gem),
                 const SizedBox(width: 3),
                 Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 13)),
                 const SizedBox(width: 12),
-                Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
+                Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.textMuted),
                 const SizedBox(width: 4),
                 Text('$busy/$slots', style: const TextStyle(color: Colors.white, fontSize: 13)),
                 const SizedBox(width: 10),
@@ -385,7 +385,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
             color: AppTheme.scaffoldBg.withValues(alpha: 0.9),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.6)),
+              side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.6)),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
@@ -395,7 +395,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, color: AppTheme.neonCyan, size: 22),
+                    Icon(icon, color: AppTheme.accent, size: 22),
                     const SizedBox(width: 8),
                     Text(label,
                         style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
@@ -543,10 +543,10 @@ class _TowerMarker extends StatelessWidget {
     final (IconData glyph, Color color) = locked
         ? (Icons.lock, Colors.white54)
         : t == null
-            ? (Icons.add, AppTheme.neonCyan)
+            ? (Icons.add, AppTheme.accent)
             : building
-                ? (Icons.construction, Colors.orangeAccent)
-                : (icon ?? Icons.cell_tower, AppTheme.neonCyan);
+                ? (Icons.construction, AppTheme.warning)
+                : (icon ?? Icons.cell_tower, AppTheme.accent);
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -560,20 +560,20 @@ class _TowerMarker extends StatelessWidget {
               shape: BoxShape.circle,
               color: Colors.black.withValues(alpha: locked ? 0.45 : 0.7),
               border: Border.all(color: color, width: 1.5),
-              boxShadow: locked ? null : [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 6)],
+              boxShadow: locked ? null : [BoxShadow(color: AppTheme.shadow, blurRadius: 6)],
             ),
             child: Icon(glyph, color: color, size: size * 0.6),
           ),
           if (building)
             Text(formatDuration(t.completeAt.difference(DateTime.now())),
-                style: const TextStyle(color: Colors.orangeAccent, fontSize: 9.5, fontWeight: FontWeight.bold))
+                style: const TextStyle(color: AppTheme.warning, fontSize: 9.5, fontWeight: FontWeight.bold))
           else if (t != null && techLevel != null)
             Container(
               margin: const EdgeInsets.only(top: 1),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(6)),
               child: Text('$techLevel',
-                  style: const TextStyle(color: AppTheme.neonCyan, fontSize: 9.5, fontWeight: FontWeight.bold)),
+                  style: const TextStyle(color: AppTheme.accent, fontSize: 9.5, fontWeight: FontWeight.bold)),
             ),
         ],
       ),
@@ -592,7 +592,7 @@ class _ProductionBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = full ? Colors.orangeAccent : Colors.greenAccent;
+    final color = full ? AppTheme.warning : AppTheme.success;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -601,7 +601,7 @@ class _ProductionBubble extends StatelessWidget {
           color: Colors.black.withValues(alpha: 0.75),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: color, width: 1.5),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 8)],
+          boxShadow: [BoxShadow(color: AppTheme.shadow, blurRadius: 8)],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -630,9 +630,9 @@ class _PlotGraphic extends StatelessWidget {
   Widget build(BuildContext context) {
     final (IconData glyph, Color color) = switch (state) {
       _PlotState.locked => (Icons.lock, Colors.white54),
-      _PlotState.empty => (Icons.add, AppTheme.neonCyan),
-      _PlotState.constructing => (Icons.construction, Colors.orangeAccent),
-      _PlotState.built => (icon, AppTheme.neonCyan),
+      _PlotState.empty => (Icons.add, AppTheme.accent),
+      _PlotState.constructing => (Icons.construction, AppTheme.warning),
+      _PlotState.built => (icon, AppTheme.accent),
     };
     return CustomPaint(
       painter: _HexPlatePainter(state: state, accent: color),
@@ -733,7 +733,7 @@ class _NameTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: (dimmed ? Colors.white24 : AppTheme.neonCyan).withValues(alpha: 0.6)),
+        border: Border.all(color: (dimmed ? Colors.white24 : AppTheme.accent).withValues(alpha: 0.6)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -750,12 +750,12 @@ class _NameTag extends StatelessWidget {
               if (level > 0) ...[
                 const SizedBox(width: 4),
                 Text('$level',
-                    style: const TextStyle(color: AppTheme.neonCyan, fontSize: 11, fontWeight: FontWeight.bold)),
+                    style: const TextStyle(color: AppTheme.accent, fontSize: 11, fontWeight: FontWeight.bold)),
               ],
             ],
           ),
           if (note != null)
-            Text(note!, style: TextStyle(color: dimmed ? Colors.white54 : AppTheme.neonCyan, fontSize: 9.5)),
+            Text(note!, style: TextStyle(color: dimmed ? Colors.white54 : AppTheme.accent, fontSize: 9.5)),
           if (progress != null) ...[
             const SizedBox(height: 3),
             SizedBox(
@@ -766,12 +766,12 @@ class _NameTag extends StatelessWidget {
                   value: progress,
                   minHeight: 4,
                   backgroundColor: Colors.white12,
-                  valueColor: const AlwaysStoppedAnimation(Colors.orangeAccent),
+                  valueColor: const AlwaysStoppedAnimation(AppTheme.warning),
                 ),
               ),
             ),
             if (remaining != null)
-              Text(formatDuration(remaining!), style: const TextStyle(color: Colors.orangeAccent, fontSize: 9.5)),
+              Text(formatDuration(remaining!), style: const TextStyle(color: AppTheme.warning, fontSize: 9.5)),
           ],
         ],
       ),

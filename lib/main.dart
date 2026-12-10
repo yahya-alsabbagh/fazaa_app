@@ -216,7 +216,7 @@ class _SplashScreenState extends State<SplashScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // ── Neon Logo ──────────────────────────────────
+            // ── شعار شاشة التحميل ──────────────────────────
             AnimatedBuilder(
               animation: _glowAnimation,
               builder: (_, __) => Container(
@@ -226,17 +226,16 @@ class _SplashScreenState extends State<SplashScreen>
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.neonCyan
-                          .withValues(alpha: _glowAnimation.value * 0.8),
-                      blurRadius: 40,
-                      spreadRadius: 8,
+                      color: Colors.black.withValues(alpha: _glowAnimation.value * 0.35),
+                      blurRadius: 24,
+                      spreadRadius: 2,
                     ),
                   ],
                 ),
                 child: Icon(
                   Icons.hexagon_outlined,
                   size: 100,
-                  color: AppTheme.neonCyan
+                  color: AppTheme.accent
                       .withValues(alpha: 0.6 + _glowAnimation.value * 0.4),
                 ),
               ),
@@ -270,7 +269,7 @@ class _SplashScreenState extends State<SplashScreen>
             SizedBox(
               width: 180,
               child: LinearProgressIndicator(
-                color: AppTheme.neonCyan,
+                color: AppTheme.accent,
                 backgroundColor: AppTheme.surfaceDark,
                 borderRadius: BorderRadius.circular(4),
               ),

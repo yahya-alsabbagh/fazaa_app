@@ -140,14 +140,14 @@ class _TowerSheetState extends State<TowerSheet> {
     final foundryLevel = base.buildingLevel(kFoundryId);
     return Row(
       children: [
-        Icon(slot == null ? Icons.shield : Icons.cell_tower, color: AppTheme.neonCyan, size: 30),
+        Icon(slot == null ? Icons.shield : Icons.cell_tower, color: AppTheme.accent, size: 30),
         const SizedBox(width: 10),
         Expanded(
           child: Text(title,
               style: Theme.of(context)
                   .textTheme
                   .titleLarge
-                  ?.copyWith(color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
+                  ?.copyWith(color: AppTheme.accent, fontWeight: FontWeight.bold)),
         ),
         Text(
           foundryLevel > 0 ? 'المسبك $foundryLevel · ${unlockedTowerSlots(config, base)}/12 موقع' : 'المسبك غير مبني',
@@ -186,7 +186,7 @@ class _TowerSheetState extends State<TowerSheet> {
           TextSpan(
               text: n(now), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
           if (hasNext && later != now)
-            TextSpan(text: ' ← ${n(later)}', style: const TextStyle(color: Colors.greenAccent, fontSize: 12)),
+            TextSpan(text: ' ← ${n(later)}', style: const TextStyle(color: AppTheme.success, fontSize: 12)),
         ]));
     return Wrap(
       spacing: 12,
@@ -203,7 +203,7 @@ class _TowerSheetState extends State<TowerSheet> {
   Widget _title(TowerDef def, {int? techLevel}) {
     return Row(
       children: [
-        Icon(towerIcon(def.icon), color: AppTheme.neonCyan, size: 28),
+        Icon(towerIcon(def.icon), color: AppTheme.accent, size: 28),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -222,11 +222,11 @@ class _TowerSheetState extends State<TowerSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: AppTheme.neonCyan.withValues(alpha: 0.12),
+              color: AppTheme.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text('تقنية $techLevel',
-                style: const TextStyle(color: AppTheme.neonCyan, fontSize: 12, fontWeight: FontWeight.bold)),
+                style: const TextStyle(color: AppTheme.accent, fontSize: 12, fontWeight: FontWeight.bold)),
           ),
       ],
     );
@@ -268,7 +268,7 @@ class _TowerSheetState extends State<TowerSheet> {
               const Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text('العامل الأول مشغول، فهذا البناء سيشغّل العامل الثاني مجاناً',
-                    style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
+                    style: TextStyle(color: AppTheme.success, fontSize: 12)),
               ),
             const SizedBox(height: 10),
             ElevatedButton(
@@ -375,8 +375,8 @@ class _TowerSheetState extends State<TowerSheet> {
                     'بدأ تطوير ${def.displayName} لمستوى $next!',
                   ),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.neonCyan,
-            side: const BorderSide(color: AppTheme.neonCyan),
+            foregroundColor: AppTheme.accent,
+            side: const BorderSide(color: AppTheme.accent),
           ),
           child: _busyId == id
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))

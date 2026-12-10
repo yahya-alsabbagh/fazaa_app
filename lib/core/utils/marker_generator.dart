@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -47,7 +48,7 @@ class MarkerGenerator {
         Paint());
 
     // Draw golden stars above the tower
-    final Paint goldPaint = Paint()..color = Colors.amber;
+    final Paint goldPaint = Paint()..color = AppTheme.gold;
     final Paint borderPaint = Paint()
       ..color = Colors.black
       ..style = PaintingStyle.stroke
@@ -175,7 +176,7 @@ class MarkerGenerator {
     String text, {
     double fontSize = 22,
     Color textColor = Colors.white,
-    Color backgroundColor = const Color(0xE6111111),
+    Color backgroundColor = const Color(0xE634322A),
   }) async {
     final textPainter = TextPainter(
       text: TextSpan(

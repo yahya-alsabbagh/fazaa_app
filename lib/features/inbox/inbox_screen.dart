@@ -28,14 +28,14 @@ class InboxScreen extends StatelessWidget {
           centerTitle: true,
           actions: [
             IconButton(
-              icon: const Icon(Icons.done_all, color: AppTheme.neonCyan),
+              icon: const Icon(Icons.done_all, color: AppTheme.accent),
               tooltip: 'تحديد الكل كمقروء',
               onPressed: () {
                 context.read<InboxService>().markAllAsRead();
               },
             ),
             IconButton(
-              icon: const Icon(Icons.delete_sweep, color: AppTheme.cyberRed),
+              icon: const Icon(Icons.delete_sweep, color: AppTheme.danger),
               tooltip: 'مسح كل الرسائل',
               onPressed: () {
                 _confirmDeleteAll(context);
@@ -43,8 +43,8 @@ class InboxScreen extends StatelessWidget {
             ),
           ],
           bottom: const TabBar(
-            indicatorColor: AppTheme.neonCyan,
-            labelColor: AppTheme.neonCyan,
+            indicatorColor: AppTheme.accent,
+            labelColor: AppTheme.accent,
             unselectedLabelColor: Colors.white54,
             labelStyle: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             tabs: [
@@ -100,13 +100,13 @@ class InboxScreen extends StatelessWidget {
         return Card(
           color: message.isRead 
               ? AppTheme.surfaceDark 
-              : AppTheme.neonCyan.withValues(alpha: 0.1),
+              : AppTheme.accent.withValues(alpha: 0.1),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
               color: message.isRead 
                   ? Colors.white10 
-                  : AppTheme.neonCyan.withValues(alpha: 0.5),
+                  : AppTheme.accent.withValues(alpha: 0.5),
             ),
           ),
           margin: const EdgeInsets.only(bottom: 12),
@@ -118,10 +118,10 @@ class InboxScreen extends StatelessWidget {
             },
             leading: Icon(
               message.isRead ? Icons.mark_email_read_outlined : Icons.mark_email_unread,
-              color: message.isRead ? Colors.white54 : AppTheme.neonCyan,
+              color: message.isRead ? Colors.white54 : AppTheme.accent,
             ),
             trailing: IconButton(
-              icon: const Icon(Icons.delete_outline, color: AppTheme.cyberRed),
+              icon: const Icon(Icons.delete_outline, color: AppTheme.danger),
               onPressed: () {
                 inboxService.deleteMessage(message.id);
               },
@@ -172,7 +172,7 @@ class InboxScreen extends StatelessWidget {
       builder: (BuildContext ctx) {
         return AlertDialog(
           backgroundColor: AppTheme.surfaceDark,
-          title: const Text('تأكيد الحذف', style: TextStyle(color: AppTheme.cyberRed, fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
+          title: const Text('تأكيد الحذف', style: TextStyle(color: AppTheme.danger, fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
           content: const Text('هل أنت متأكد من مسح جميع الرسائل من صندوق الوارد؟', style: TextStyle(color: Colors.white, fontFamily: 'Cairo')),
           actions: [
             TextButton(
@@ -180,7 +180,7 @@ class InboxScreen extends StatelessWidget {
               child: const Text('إلغاء', style: TextStyle(color: Colors.white54, fontFamily: 'Cairo')),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cyberRed),
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
               onPressed: () {
                 context.read<InboxService>().deleteAllMessages();
                 Navigator.of(ctx).pop();

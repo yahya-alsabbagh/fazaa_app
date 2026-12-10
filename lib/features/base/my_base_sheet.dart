@@ -85,7 +85,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       child: config == null
           ? const Padding(
               padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+              child: Center(child: CircularProgressIndicator(color: AppTheme.accent)),
             )
           : SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -142,22 +142,22 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     final slots = _slotsNow(config, clan);
     return Row(
       children: [
-        const Icon(Icons.fort, color: AppTheme.neonCyan, size: 30),
+        const Icon(Icons.fort, color: AppTheme.accent, size: 30),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             'قاعدتي',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: AppTheme.neonCyan,
+                  color: AppTheme.accent,
                   fontWeight: FontWeight.bold,
                 ),
           ),
         ),
-        const Icon(Icons.diamond, size: 16, color: Color(0xFFB47CFF)),
+        const Icon(Icons.diamond, size: 16, color: AppTheme.gem),
         const SizedBox(width: 3),
         Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 12.5)),
         const SizedBox(width: 12),
-        Icon(Icons.engineering, size: 18, color: busy >= slots ? Colors.orangeAccent : AppTheme.textMuted),
+        Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.textMuted),
         const SizedBox(width: 4),
         Text('$busy/$slots', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
       ],
@@ -203,8 +203,8 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row('العامل الأول', 'دائم', color: AppTheme.neonCyan),
-          row('العامل الثاني', status, color: active ? AppTheme.neonCyan : AppTheme.textMuted),
+          row('العامل الأول', 'دائم', color: AppTheme.accent),
+          row('العامل الثاني', status, color: active ? AppTheme.accent : AppTheme.textMuted),
           if (!b.secondPermanent && (b.trialUsed || active)) ...[
             const SizedBox(height: 4),
             OutlinedButton.icon(
@@ -217,8 +217,8 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                   ? 'تحتاج ${second.rentGemPrice} جوهرة للإيجار ($rentDays أيام)'
                   : '${active ? 'مدّد' : 'استأجر'} $rentDays أيام بـ${second.rentGemPrice} جوهرة'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFB47CFF),
-                side: const BorderSide(color: Color(0xFFB47CFF)),
+                foregroundColor: AppTheme.gem,
+                side: const BorderSide(color: AppTheme.gem),
               ),
             ),
             const SizedBox(height: 4),
@@ -233,7 +233,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
   Widget _titleRow(IconData icon, String title, int level, {String? subtitle}) {
     return Row(
       children: [
-        Icon(icon, color: AppTheme.neonCyan, size: 30),
+        Icon(icon, color: AppTheme.accent, size: 30),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -249,11 +249,11 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: AppTheme.neonCyan.withValues(alpha: 0.12),
+              color: AppTheme.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text('مستوى $level',
-                style: const TextStyle(color: AppTheme.neonCyan, fontSize: 12, fontWeight: FontWeight.bold)),
+                style: const TextStyle(color: AppTheme.accent, fontSize: 12, fontWeight: FontWeight.bold)),
           ),
       ],
     );
@@ -285,7 +285,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text('العامل الأول مشغول، فهذا البناء راح يشغّل العامل الثاني مجاناً',
-                style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
+                style: TextStyle(color: AppTheme.success, fontSize: 12)),
           ),
         const SizedBox(height: 10),
         ElevatedButton(
@@ -352,7 +352,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
         children: [
           ResourceIcon(p.output, size: 16),
           const SizedBox(width: 6),
-          Expanded(child: Text(rateLine, style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5))),
+          Expanded(child: Text(rateLine, style: const TextStyle(color: AppTheme.success, fontSize: 12.5))),
         ],
       ),
       if (inputs.isNotEmpty)
@@ -390,19 +390,19 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                   value: cap <= 0 ? 0 : (accrued / cap).clamp(0.0, 1.0),
                   minHeight: 6,
                   backgroundColor: Colors.white.withValues(alpha: 0.08),
-                  valueColor: AlwaysStoppedAnimation(accrued >= cap ? Colors.orangeAccent : Colors.greenAccent),
+                  valueColor: AlwaysStoppedAnimation(accrued >= cap ? AppTheme.warning : AppTheme.success),
                 ),
               ),
             ),
             const SizedBox(width: 8),
             Text('$accrued / $cap',
-                style: TextStyle(color: accrued >= cap ? Colors.orangeAccent : Colors.white, fontSize: 12)),
+                style: TextStyle(color: accrued >= cap ? AppTheme.warning : Colors.white, fontSize: 12)),
           ],
         ),
         if (accrued >= cap)
           const Padding(
             padding: EdgeInsets.only(top: 3),
-            child: Text('المخزن مليان، اجمع حتى يرجع ينتج', style: TextStyle(color: Colors.orangeAccent, fontSize: 11.5)),
+            child: Text('المخزن مليان، اجمع حتى يرجع ينتج', style: TextStyle(color: AppTheme.warning, fontSize: 11.5)),
           ),
         const SizedBox(height: 8),
         ElevatedButton.icon(
@@ -416,7 +416,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                   ),
           icon: ResourceIcon(p.output, size: 16),
           label: Text(label),
-          style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successFill, foregroundColor: Colors.white),
         ),
       ]);
     }
@@ -426,7 +426,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.25)),
+        border: Border.all(color: AppTheme.success.withValues(alpha: 0.25)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
@@ -485,7 +485,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
             Text(
               'سرعة التدريب +${_pct(def.trainingSpeedAt(level))}%'
               '${next <= def.maxLevel ? '  ←  +${_pct(def.trainingSpeedAt(next))}% بالمستوى $next' : ''}',
-              style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5),
+              style: const TextStyle(color: AppTheme.success, fontSize: 12.5),
             ),
           ],
           if (def.production != null) ...[
@@ -498,15 +498,15 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
             const SizedBox(height: 8),
             Text('مواقع الأبراج المفتوحة: ${def.towerSlots[level] ?? 0} من 12'
                 '${next <= def.maxLevel && (def.towerSlots[next] ?? 0) > (def.towerSlots[level] ?? 0) ? '  ←  ${def.towerSlots[next]} بالمستوى $next' : ''}',
-                style: const TextStyle(color: Colors.greenAccent, fontSize: 12.5)),
+                style: const TextStyle(color: AppTheme.success, fontSize: 12.5)),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => showTowerTechSheet(context),
               icon: const Icon(Icons.shield, size: 18),
               label: const Text('تقنية الأبراج'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.neonCyan,
-                side: const BorderSide(color: AppTheme.neonCyan),
+                foregroundColor: AppTheme.accent,
+                side: const BorderSide(color: AppTheme.accent),
               ),
             ),
           ],
@@ -517,8 +517,8 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               icon: const Icon(Icons.military_tech, size: 18),
               label: const Text('التدريب'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.neonCyan,
-                side: const BorderSide(color: AppTheme.neonCyan),
+                foregroundColor: AppTheme.accent,
+                side: const BorderSide(color: AppTheme.accent),
               ),
             ),
           ],

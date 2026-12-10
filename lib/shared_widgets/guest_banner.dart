@@ -38,11 +38,11 @@ class GuestBanner extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppTheme.surfaceDark.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.6)),
+              border: Border.all(color: AppTheme.warning.withValues(alpha: 0.6)),
             ),
             child: const Row(
               children: [
-                Icon(Icons.person_outline, color: Colors.orangeAccent, size: 18),
+                Icon(Icons.person_outline, color: AppTheme.warning, size: 18),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -53,7 +53,7 @@ class GuestBanner extends StatelessWidget {
                 SizedBox(width: 8),
                 Text(
                   'تسجيل',
-                  style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold, fontSize: 12.5),
+                  style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.bold, fontSize: 12.5),
                 ),
               ],
             ),

@@ -7,7 +7,7 @@ import '../theme/app_theme.dart';
 
 class ClanService extends ChangeNotifier with WidgetsBindingObserver {
 
-  Color _clanColor = AppTheme.cyberRed;
+  Color _clanColor = AppTheme.danger;
   String _clanName = '';
   String? _clanId;
   bool _hasClan = false;
@@ -151,7 +151,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
             _listenToClanDoc(newClanId!);
           } else {
              _clanName = '';
-             _clanColor = AppTheme.cyberRed;
+             _clanColor = AppTheme.danger;
              notifyListeners();
           }
         }
@@ -239,7 +239,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
       if (snapshot.exists) {
         final data = snapshot.data() as Map<String, dynamic>;
         _clanName = data['name'] ?? '';
-        final int colorValue = data['color'] ?? AppTheme.cyberRed.toARGB32();
+        final int colorValue = data['color'] ?? AppTheme.danger.toARGB32();
         _clanColor = Color(colorValue);
         // Update clan name in user document to sync with Firestore
         if (_currentUid != null && _clanName.isNotEmpty) {
@@ -260,7 +260,7 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
      _clanId = null;
      _hasClan = false;
      _clanName = '';
-     _clanColor = AppTheme.cyberRed;
+     _clanColor = AppTheme.danger;
      _userGold = 0;
      _gems = 0;
      _builders = BuildersState.empty;

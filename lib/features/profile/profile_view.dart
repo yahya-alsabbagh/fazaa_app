@@ -75,12 +75,12 @@ class _StatusCardState extends State<StatusCard> {
           backgroundColor: AppTheme.scaffoldBg.withValues(alpha: 0.9),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppTheme.neonCyan, width: 2),
+            side: const BorderSide(color: AppTheme.accent, width: 2),
           ),
           title: Text(
             'تغيير الاسم',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: AppTheme.neonCyan,
+                  color: AppTheme.accent,
                   fontWeight: FontWeight.bold,
                 ),
             textAlign: TextAlign.center,
@@ -93,10 +93,10 @@ class _StatusCardState extends State<StatusCard> {
               textDirection: TextDirection.rtl,
               decoration: InputDecoration(
                 enabledBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: AppTheme.neonCyan),
+                  borderSide: BorderSide(color: AppTheme.accent),
                 ),
                 focusedBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: AppTheme.neonCyan, width: 2),
+                  borderSide: BorderSide(color: AppTheme.accent, width: 2),
                 ),
                 hintText: 'أدخل الاسم الجديد',
                 hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
@@ -107,11 +107,11 @@ class _StatusCardState extends State<StatusCard> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('إلغاء', style: TextStyle(color: AppTheme.cyberRed)),
+              child: const Text('إلغاء', style: TextStyle(color: AppTheme.danger)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, controller.text),
-              child: const Text('حفظ', style: TextStyle(color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
+              child: const Text('حفظ', style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -130,13 +130,13 @@ class _StatusCardState extends State<StatusCard> {
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تم حفظ الاسم بنجاح'), backgroundColor: Colors.green),
+            const SnackBar(content: Text('تم حفظ الاسم بنجاح'), backgroundColor: AppTheme.successFill),
           );
         }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('فشل الحفظ: $error'), backgroundColor: Colors.red),
+            SnackBar(content: Text('فشل الحفظ: $error'), backgroundColor: AppTheme.dangerFill),
           );
         }
       }
@@ -159,10 +159,10 @@ class _StatusCardState extends State<StatusCard> {
               decoration: BoxDecoration(
                 color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppTheme.neonCyan, width: 2),
+                border: Border.all(color: AppTheme.accent, width: 2),
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.neonCyan.withValues(alpha: 0.2),
+                    color: AppTheme.shadow,
                     blurRadius: 20,
                     spreadRadius: 2,
                   ),
@@ -190,7 +190,7 @@ class _StatusCardState extends State<StatusCard> {
                           height: 80,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(color: AppTheme.cyberRed, width: 3),
+                            border: Border.all(color: AppTheme.danger, width: 3),
                             color: AppTheme.surfaceDark,
                             image: _profileImageBytes != null
                                 ? DecorationImage(
@@ -200,7 +200,7 @@ class _StatusCardState extends State<StatusCard> {
                                 : null,
                           ),
                           child: _profileImageBytes == null
-                              ? const Icon(Icons.person, color: AppTheme.cyberRed, size: 40)
+                              ? const Icon(Icons.person, color: AppTheme.danger, size: 40)
                               : null,
                         ),
                       ),
@@ -225,12 +225,12 @@ class _StatusCardState extends State<StatusCard> {
                                     Text(
                                       _currentName,
                                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                            color: AppTheme.neonCyan,
+                                            color: AppTheme.accent,
                                             fontWeight: FontWeight.bold,
                                           ),
                                     ),
                                     const SizedBox(width: 8),
-                                    const Icon(Icons.edit, color: AppTheme.neonCyan, size: 18),
+                                    const Icon(Icons.edit, color: AppTheme.accent, size: 18),
                                   ],
                                 ),
                               ),
@@ -246,8 +246,8 @@ class _StatusCardState extends State<StatusCard> {
                                       value: widget.powerLevel / 100,
                                       backgroundColor: AppTheme.surfaceDark,
                                       color: widget.powerLevel > 50
-                                          ? AppTheme.neonCyan
-                                          : AppTheme.cyberRed,
+                                          ? AppTheme.accent
+                                          : AppTheme.danger,
                                       minHeight: 8,
                                     ),
                                   ),
@@ -298,7 +298,7 @@ class _StatusCardState extends State<StatusCard> {
                                       child: Icon(
                                         isCopiedId ? Icons.check : Icons.copy,
                                         size: 16,
-                                        color: isCopiedId ? Colors.green : AppTheme.neonCyan,
+                                        color: isCopiedId ? AppTheme.successFill : AppTheme.accent,
                                       ),
                                     );
                                   },
@@ -332,7 +332,7 @@ class _StatusCardState extends State<StatusCard> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
-                          _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: ${clan.userGold}', color: Colors.amber),
+                          _buildCurrencyItem(icon: Icons.monetization_on, label: 'ذهب: ${clan.userGold}', color: AppTheme.gold),
                           _buildResourceItem(
                             assetPath: 'assets/images/rss/iron.png',
                             label: 'حديد: ${resources['iron'] ?? 0}',
@@ -341,12 +341,12 @@ class _StatusCardState extends State<StatusCard> {
                           _buildResourceItem(
                             assetPath: 'assets/images/rss/oil.png',
                             label: 'نفط: ${resources['oil'] ?? 0}',
-                            color: const Color(0xFF3A2E1F),
+                            color: const Color(0xFF9C8662),
                           ),
                           _buildResourceItem(
                             assetPath: 'assets/images/rss/scrap.png',
                             label: 'خردة: ${resources['electronicScrap'] ?? 0}',
-                            color: const Color(0xFF00E5B0),
+                            color: const Color(0xFF8DB06E),
                           ),
                           _buildCurrencyItem(icon: Icons.bolt, label: 'طاقة: ${resources['energy'] ?? 0}', color: const Color(0xFFFFD54F)),
                           _buildCurrencyItem(icon: Icons.view_in_ar, label: 'فولاذ: ${resources['steel'] ?? 0}', color: const Color(0xFF90A4AE)),
@@ -371,20 +371,20 @@ class _StatusCardState extends State<StatusCard> {
                     // ArmyService، والجواهر من وثيقة اللاعب.
                     children: [
                       _buildStatCard('مركز القيادة', 'مستوى ${context.watch<PlayerBaseService>().hqLevel}',
-                          Icons.location_city, AppTheme.neonCyan),
+                          Icons.location_city, AppTheme.accent),
                       Builder(builder: (context) {
                         final base = context.watch<PlayerBaseService>();
                         final defs = context.watch<ResourceService>().config?.buildings ?? const [];
                         final built = defs.where((d) => base.buildingLevel(d.id) > 0).length;
-                        return _buildStatCard('المباني', '$built من ${defs.length}', Icons.apartment, Colors.greenAccent);
+                        return _buildStatCard('المباني', '$built من ${defs.length}', Icons.apartment, AppTheme.success);
                       }),
                       Builder(builder: (context) {
                         final units = context.watch<ArmyService>().unitsAt(DateTime.now());
                         final total = units.values.fold<int>(0, (a, b) => a + b);
-                        return _buildStatCard('الجيش', '$total', Icons.groups_2, AppTheme.cyberRed);
+                        return _buildStatCard('الجيش', '$total', Icons.groups_2, AppTheme.danger);
                       }),
                       _buildStatCard('الجواهر', '${context.watch<ClanService>().gems}', Icons.diamond,
-                          const Color(0xFFB47CFF)),
+                          AppTheme.gem),
                     ],
                   ),
                 ),
@@ -399,7 +399,7 @@ class _StatusCardState extends State<StatusCard> {
                         child: _buildActionButton(
                           label: 'لوحة المتصدرين 🏆',
                           icon: Icons.leaderboard,
-                          color: Colors.amber,
+                          color: AppTheme.gold,
                           onTap: () {},
                         ),
                       ),
@@ -408,7 +408,7 @@ class _StatusCardState extends State<StatusCard> {
                         child: _buildActionButton(
                           label: 'الإعدادات',
                           icon: Icons.settings,
-                          color: AppTheme.neonCyan,
+                          color: AppTheme.accent,
                           onTap: () {
                             Navigator.pop(context); // Close bottomsheet
                             Navigator.push(
@@ -519,7 +519,7 @@ class _StatusCardState extends State<StatusCard> {
           border: Border.all(color: color),
           boxShadow: [
             BoxShadow(
-              color: color.withValues(alpha: 0.2),
+              color: AppTheme.shadow,
               blurRadius: 10,
               spreadRadius: 1,
             ),
@@ -550,10 +550,10 @@ class _StatusCardState extends State<StatusCard> {
         decoration: BoxDecoration(
           color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+          border: Border.all(color: AppTheme.accent, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.neonCyan.withValues(alpha: 0.25),
+              color: AppTheme.shadow,
               blurRadius: 16,
               spreadRadius: 2,
             ),
@@ -567,7 +567,7 @@ class _StatusCardState extends State<StatusCard> {
               height: 42,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.cyberRed, width: 2),
+                border: Border.all(color: AppTheme.danger, width: 2),
                 color: AppTheme.surfaceDark,
                 image: _profileImageBytes != null
                     ? DecorationImage(
@@ -577,7 +577,7 @@ class _StatusCardState extends State<StatusCard> {
                     : null,
               ),
               child: _profileImageBytes == null
-                  ? const Icon(Icons.person, color: AppTheme.cyberRed, size: 24)
+                  ? const Icon(Icons.person, color: AppTheme.danger, size: 24)
                   : null,
             ),
             const SizedBox(width: 12),
@@ -596,7 +596,7 @@ class _StatusCardState extends State<StatusCard> {
                         Text(
                           _currentName,
                           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                color: AppTheme.neonCyan,
+                                color: AppTheme.accent,
                               ),
                         ),
                         Row(
@@ -608,7 +608,7 @@ class _StatusCardState extends State<StatusCard> {
                                   fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(Icons.map, size: 14, color: AppTheme.neonCyan),
+                            const Icon(Icons.map, size: 14, color: AppTheme.accent),
                           ],
                         ),
                       ],
@@ -624,8 +624,8 @@ class _StatusCardState extends State<StatusCard> {
                             value: widget.powerLevel / 100,
                             backgroundColor: AppTheme.surfaceDark,
                             color: widget.powerLevel > 50
-                                ? AppTheme.neonCyan
-                                : AppTheme.cyberRed,
+                                ? AppTheme.accent
+                                : AppTheme.danger,
                             minHeight: 6,
                           ),
                         ),
@@ -645,7 +645,7 @@ class _StatusCardState extends State<StatusCard> {
             const SizedBox(width: 8),
             Icon(
               Icons.signal_cellular_alt,
-              color: AppTheme.neonCyan.withValues(alpha: 0.8),
+              color: AppTheme.accent.withValues(alpha: 0.8),
               size: 20,
             ),
           ],
