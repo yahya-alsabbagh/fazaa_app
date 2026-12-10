@@ -53,8 +53,18 @@ exports.placeBase = gameCall(async (data, context) => {
     }
   }
 
+  // موارد البداية (`starterResources`) تُمنح مع تثبيت القاعدة في الدفعة نفسها،
+  // فلا تُمنح إلا مرة واحدة: إنشاء القاعدة يفشل إن كانت موجودة.
+  const starter = requireConfig(config.starterResources, "starterResources");
+  const starterPatch = {};
+  for (const [resource, amount] of Object.entries(starter)) {
+    if (!(amount > 0)) continue;
+    if (resource === "gold") starterPatch.gold = admin.firestore.FieldValue.increment(amount);
+    else (starterPatch.resources ||= {})[resource] = admin.firestore.FieldValue.increment(amount);
+  }
   try {
-    await baseRef.create({
+    const batch = db.batch();
+    batch.create(baseRef, {
       ownerId: uid,
       lat,
       lng,
@@ -63,6 +73,10 @@ exports.placeBase = gameCall(async (data, context) => {
       hqLevel: 1,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
+    if (Object.keys(starterPatch).length) {
+      batch.set(db.collection("users").doc(uid), starterPatch, { merge: true });
+    }
+    await batch.commit();
   } catch (e) {
     if (e.code === 6) {
       throw new functions.https.HttpsError("already-exists", "لديك قاعدة بالفعل.");

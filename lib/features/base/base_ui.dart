@@ -36,6 +36,10 @@ IconData buildingIcon(String key) => switch (key) {
       'powerPlant' => Icons.bolt,
       'smelter' => Icons.local_fire_department,
       'defenseFoundry' => Icons.shield,
+      'ironMine' => Icons.hardware,
+      'oilWell' => Icons.oil_barrel,
+      'scrapYard' => Icons.recycling,
+      'taxOffice' => Icons.account_balance,
       _ => Icons.domain,
     };
 
