@@ -149,11 +149,25 @@ class ResourceService extends ChangeNotifier {
           resourceType: data['resourceType'] as String? ?? 'iron',
           quantity: (data['quantity'] as num?)?.toInt() ?? 0,
           critTier: (data['critTier'] as num?)?.toInt() ?? 1,
+          fromConvoy: false,
         ));
       }
       return null;
     } on FirebaseFunctionsException catch (e) {
       return _arabicMessageFor(e);
+    }
+  }
+
+  /// يسترجع عربة قبل انتهاء وقتها: تعود بما جمعته حتى الآن. يرجع null بالنجاح
+  /// أو رسالة خطأ. العربة تتحدث تلقائياً من مستندها.
+  Future<String?> recallConvoy(String convoyId) async {
+    try {
+      await gameFunctions.httpsCallable('recallConvoy').call({'convoyId': convoyId});
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      return _arabicMessageFor(e);
+    } catch (_) {
+      return 'تعذّر الاتصال بالسيرفر';
     }
   }
 

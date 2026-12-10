@@ -25,6 +25,7 @@ class FunctionsWarmer {
     'trainUnits',
     'sendConvoy',
     'collectConvoy',
+    'recallConvoy',
     'harvestResource',
     'collectProduction',
     'buildTower',
