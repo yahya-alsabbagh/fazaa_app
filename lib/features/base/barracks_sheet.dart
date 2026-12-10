@@ -107,13 +107,13 @@ class _BarracksSheetState extends State<BarracksSheet> {
           children: [
             Row(
               children: [
-                Icon(buildingIcon(building.icon), color: AppTheme.neonCyan, size: 30),
+                Icon(buildingIcon(building.icon), color: AppTheme.accent, size: 30),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '${building.displayName} — مستوى ${base.buildingLevel(building.id)}',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppTheme.neonCyan,
+                          color: AppTheme.accent,
                           fontWeight: FontWeight.bold,
                         ),
                   ),
@@ -145,7 +145,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
     Widget item(IconData icon, String label, String value) => Expanded(
           child: Row(
             children: [
-              Icon(icon, size: 18, color: AppTheme.neonCyan),
+              Icon(icon, size: 18, color: AppTheme.accent),
               const SizedBox(width: 6),
               Flexible(
                 child: Text.rich(TextSpan(children: [
@@ -190,7 +190,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(unitIcon(e.key), color: AppTheme.neonCyan, size: 18),
+                      Icon(unitIcon(e.key), color: AppTheme.accent, size: 18),
                       const SizedBox(width: 4),
                       Text('${config.units[e.key]?.displayName ?? e.key} × ${e.value}',
                           style: const TextStyle(color: Colors.white, fontSize: 13)),
@@ -255,7 +255,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
         children: [
           Row(
             children: [
-              Icon(unitIcon(unit.id), color: AppTheme.neonCyan, size: 28),
+              Icon(unitIcon(unit.id), color: AppTheme.accent, size: 28),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -339,9 +339,9 @@ class _BarracksSheetState extends State<BarracksSheet> {
   Widget _stepButton(IconData icon, VoidCallback? onTap) => IconButton(
         onPressed: onTap,
         icon: Icon(icon, size: 18),
-        color: AppTheme.neonCyan,
+        color: AppTheme.accent,
         disabledColor: AppTheme.textMuted.withValues(alpha: 0.4),
-        style: IconButton.styleFrom(side: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.4))),
+        style: IconButton.styleFrom(side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.4))),
         constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
         padding: EdgeInsets.zero,
       );

@@ -9,14 +9,14 @@ class InventoryScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: const Text('Inventory', style: TextStyle(color: AppTheme.neonCyan)),
+        title: const Text('Inventory', style: TextStyle(color: AppTheme.accent)),
         backgroundColor: AppTheme.surfaceDark,
-        iconTheme: const IconThemeData(color: AppTheme.neonCyan),
+        iconTheme: const IconThemeData(color: AppTheme.accent),
       ),
       body: const Center(
         child: Text(
           'Inventory / Bag PlaceHolder',
-          style: TextStyle(color: AppTheme.neonCyan, fontSize: 24),
+          style: TextStyle(color: AppTheme.accent, fontSize: 24),
         ),
       ),
     );

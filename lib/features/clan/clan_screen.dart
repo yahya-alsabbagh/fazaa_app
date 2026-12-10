@@ -76,7 +76,7 @@ class _ClanScreenState extends State<ClanScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.neonCyan),
+          icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.accent),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -95,7 +95,7 @@ class _ClanScreenState extends State<ClanScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.lock_outline, color: Colors.orangeAccent, size: 56),
+                const Icon(Icons.lock_outline, color: AppTheme.warning, size: 56),
                 const SizedBox(height: 16),
                 const Text(
                   'العشائر للحسابات المسجّلة',
@@ -113,7 +113,7 @@ class _ClanScreenState extends State<ClanScreen>
                   icon: const Icon(Icons.phone_android),
                   label: const Text('التسجيل برقم الهاتف'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.neonCyan,
+                    backgroundColor: AppTheme.accent,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                   ),
@@ -142,11 +142,11 @@ class _ClanScreenState extends State<ClanScreen>
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.exit_to_app, color: AppTheme.cyberRed, size: 28),
+            icon: const Icon(Icons.exit_to_app, color: AppTheme.danger, size: 28),
             onPressed: () => _showLeaveClanDialog(context, clanService),
           ),
           IconButton(
-            icon: const Icon(Icons.palette, color: AppTheme.neonCyan, size: 34),
+            icon: const Icon(Icons.palette, color: AppTheme.accent, size: 34),
             onPressed: () => _showColorPicker(clanService),
           ),
         ],
@@ -176,7 +176,7 @@ class _ClanScreenState extends State<ClanScreen>
                     letterSpacing: 1.5,
                     shadows: [
                       BoxShadow(
-                        color: clanColor.withValues(alpha: 0.8),
+                        color: AppTheme.shadow,
                         blurRadius: 20,
                         spreadRadius: 2,
                       ),
@@ -215,7 +215,7 @@ class _ClanScreenState extends State<ClanScreen>
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: clanColor.withValues(alpha: 0.4),
+                            color: AppTheme.shadow,
                             blurRadius: _glowAnimation.value,
                             spreadRadius: 1,
                           ),
@@ -284,7 +284,7 @@ class _ClanScreenState extends State<ClanScreen>
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.neonCyan),
+            icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.accent),
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
@@ -295,8 +295,8 @@ class _ClanScreenState extends State<ClanScreen>
                 ),
           ),
           bottom: const TabBar(
-            indicatorColor: AppTheme.neonCyan,
-            labelColor: AppTheme.neonCyan,
+            indicatorColor: AppTheme.accent,
+            labelColor: AppTheme.accent,
             unselectedLabelColor: Colors.white54,
             tabs: [
               Tab(text: 'الانضمام لعشيرة'),
@@ -311,10 +311,10 @@ class _ClanScreenState extends State<ClanScreen>
                 children: [
                   Text(
                     '${clanService.userGold}',
-                    style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 18),
+                    style: const TextStyle(color: AppTheme.gold, fontWeight: FontWeight.bold, fontSize: 18),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.monetization_on, color: Colors.amber),
+                  const Icon(Icons.monetization_on, color: AppTheme.gold),
                 ],
               ),
             )
@@ -341,14 +341,14 @@ class _ClanScreenState extends State<ClanScreen>
             decoration: BoxDecoration(
               color: AppTheme.surfaceDark.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.5)),
+              border: Border.all(color: AppTheme.accent.withValues(alpha: 0.5)),
             ),
             child: const TextField(
               style: TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'ابحث عن عشيرة...',
                 hintStyle: TextStyle(color: Colors.white54),
-                prefixIcon: Icon(Icons.search, color: AppTheme.neonCyan),
+                prefixIcon: Icon(Icons.search, color: AppTheme.accent),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               ),
@@ -366,7 +366,7 @@ class _ClanScreenState extends State<ClanScreen>
               stream: FirebaseFirestore.instance.collection('clans').snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator(color: AppTheme.neonCyan));
+                  return const Center(child: CircularProgressIndicator(color: AppTheme.accent));
                 }
 
                 if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
@@ -383,7 +383,7 @@ class _ClanScreenState extends State<ClanScreen>
                     final docId = clanDocs[index].id;
                     
                     final String clanName = clanData['name'] ?? 'عشيرة مجهولة';
-                    final int colorValue = clanData['color'] ?? AppTheme.cyberRed.toARGB32();
+                    final int colorValue = clanData['color'] ?? AppTheme.danger.toARGB32();
                     final Color clanColor = Color(colorValue);
                     final int territories = clanData['territories'] ?? 0;
                     
@@ -551,14 +551,14 @@ class _ClanScreenState extends State<ClanScreen>
                   children: [
                     Icon(
                       Icons.circle,
-                      color: isOnline ? Colors.greenAccent : Colors.redAccent,
+                      color: isOnline ? AppTheme.success : AppTheme.danger,
                       size: 10,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       isOnline ? 'متصل' : 'غير متصل',
                       style: TextStyle(
-                        color: isOnline ? Colors.greenAccent : Colors.redAccent,
+                        color: isOnline ? AppTheme.success : AppTheme.danger,
                         fontSize: 12,
                       ),
                     ),
@@ -667,13 +667,13 @@ class _ClanScreenState extends State<ClanScreen>
           backgroundColor: AppTheme.surfaceDark,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppTheme.cyberRed, width: 2),
+            side: const BorderSide(color: AppTheme.danger, width: 2),
           ),
           title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: AppTheme.cyberRed),
+              Icon(Icons.warning_amber_rounded, color: AppTheme.danger),
               SizedBox(width: 8),
-              Text('تأكيد المغادرة', style: TextStyle(color: AppTheme.cyberRed, fontWeight: FontWeight.bold)),
+              Text('تأكيد المغادرة', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.bold)),
             ],
           ),
           content: const Text(
@@ -691,7 +691,7 @@ class _ClanScreenState extends State<ClanScreen>
                 Navigator.pop(ctx);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.cyberRed,
+                backgroundColor: AppTheme.danger,
               ),
               child: const Text('تأكيد الخروج', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
             ),
@@ -715,15 +715,15 @@ class _CreateClanTab extends StatefulWidget {
 
 class _CreateClanTabState extends State<_CreateClanTab> {
   final TextEditingController _nameController = TextEditingController();
-  Color _selectedColor = AppTheme.cyberRed;
+  Color _selectedColor = AppTheme.danger;
   
   final List<Color> _availableColors = [
-    AppTheme.cyberRed,
-    AppTheme.neonCyan,
-    Colors.purpleAccent,
-    Colors.greenAccent,
-    Colors.orangeAccent,
-    Colors.yellowAccent,
+    AppTheme.danger,
+    AppTheme.accent,
+    AppTheme.gem,
+    AppTheme.success,
+    AppTheme.warning,
+    AppTheme.gold,
   ];
 
   @override
@@ -736,7 +736,7 @@ class _CreateClanTabState extends State<_CreateClanTab> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى إدخال اسم العشيرة', style: TextStyle(color: Colors.white)), backgroundColor: Colors.red),
+        const SnackBar(content: Text('يرجى إدخال اسم العشيرة', style: TextStyle(color: Colors.white)), backgroundColor: AppTheme.dangerFill),
       );
       return;
     }
@@ -747,11 +747,11 @@ class _CreateClanTabState extends State<_CreateClanTab> {
     
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم تأسيس عشيرة "$name" بنجاح!', style: const TextStyle(color: Colors.white)), backgroundColor: Colors.green),
+        SnackBar(content: Text('تم تأسيس عشيرة "$name" بنجاح!', style: const TextStyle(color: Colors.white)), backgroundColor: AppTheme.successFill),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لا تملك ذهب كافي! (مطلوب 100)', style: TextStyle(color: Colors.white)), backgroundColor: Colors.red),
+        const SnackBar(content: Text('لا تملك ذهب كافي! (مطلوب 100)', style: TextStyle(color: Colors.white)), backgroundColor: AppTheme.dangerFill),
       );
     }
   }
@@ -814,7 +814,7 @@ class _CreateClanTabState extends State<_CreateClanTab> {
                     color: color,
                     border: isSelected ? Border.all(color: Colors.white, width: 3) : null,
                     boxShadow: isSelected
-                        ? [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 12, spreadRadius: 2)]
+                        ? [BoxShadow(color: AppTheme.shadow, blurRadius: 12, spreadRadius: 2)]
                         : [],
                   ),
                 ),
@@ -842,7 +842,7 @@ class _CreateClanTabState extends State<_CreateClanTab> {
                 SizedBox(width: 8),
                 Text('(100', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white70)),
                 SizedBox(width: 4),
-                Icon(Icons.monetization_on, color: Colors.amber, size: 18),
+                Icon(Icons.monetization_on, color: AppTheme.gold, size: 18),
                 Text(')', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white70)),
               ],
             ),

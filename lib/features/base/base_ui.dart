@@ -75,7 +75,7 @@ const Map<String, String> _resourceImages = {
 const Map<String, (IconData, Color)> _resourceGlyphs = {
   'energy': (Icons.bolt, Color(0xFFFFD54F)),
   'steel': (Icons.view_in_ar, Color(0xFF90A4AE)),
-  'microchips': (Icons.memory, Color(0xFF4DD0E1)),
+  'microchips': (Icons.memory, Color(0xFF8FB3A8)),
 };
 
 /// الموارد اللي تبين بشريط القاعدة، بالترتيب.
@@ -168,7 +168,7 @@ class CostChips extends StatelessWidget {
         for (final e in cost.entries)
           _chip(
             '${e.value} ${config.resourceName(e.key)}',
-            balanceOf(clan, e.key) >= e.value ? Colors.white : AppTheme.cyberRed,
+            balanceOf(clan, e.key) >= e.value ? Colors.white : AppTheme.danger,
           ),
         if (duration != null) _chip('⏱ ${formatDuration(duration!)}', AppTheme.textMuted),
       ],
@@ -212,7 +212,7 @@ class TimedProgress extends StatelessWidget {
             Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 12.5))),
             Text(
               'باقي ${formatDuration(completeAt.difference(now))}',
-              style: const TextStyle(color: AppTheme.neonCyan, fontSize: 12.5, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: AppTheme.accent, fontSize: 12.5, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -223,7 +223,7 @@ class TimedProgress extends StatelessWidget {
             value: fraction,
             minHeight: 6,
             backgroundColor: Colors.white.withValues(alpha: 0.08),
-            valueColor: const AlwaysStoppedAnimation(AppTheme.neonCyan),
+            valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
           ),
         ),
       ],
@@ -245,7 +245,7 @@ class GameSheetFrame extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.neonCyan, width: 1.5),
+          border: Border.all(color: AppTheme.accent, width: 1.5),
         ),
         child: SafeArea(top: false, child: child),
       ),
@@ -261,7 +261,7 @@ class SheetMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isError ? AppTheme.cyberRed : Colors.greenAccent;
+    final color = isError ? AppTheme.danger : AppTheme.success;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
@@ -292,7 +292,7 @@ class GameCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppTheme.surfaceDark,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.neonCyan.withValues(alpha: dimmed ? 0.1 : 0.3)),
+          border: Border.all(color: AppTheme.accent.withValues(alpha: dimmed ? 0.1 : 0.3)),
         ),
         child: child,
       ),

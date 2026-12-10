@@ -26,15 +26,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(
           'الإعدادات ⚙️',
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppTheme.neonCyan,
+                color: AppTheme.accent,
                 fontWeight: FontWeight.bold,
               ),
         ),
-        iconTheme: const IconThemeData(color: AppTheme.neonCyan),
+        iconTheme: const IconThemeData(color: AppTheme.accent),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.0),
           child: Container(
-            color: AppTheme.neonCyan.withValues(alpha: 0.5),
+            color: AppTheme.accent.withValues(alpha: 0.5),
             height: 1.0,
           ),
         ),
@@ -86,12 +86,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: AppTheme.surfaceDark.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.3)),
+        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
       ),
       child: SwitchListTile(
         title: Row(
           children: [
-            Icon(icon, color: AppTheme.neonCyan, size: 24),
+            Icon(icon, color: AppTheme.accent, size: 24),
             const SizedBox(width: 12),
             Text(
               title,
@@ -103,8 +103,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         value: value,
         onChanged: onChanged,
-        activeColor: AppTheme.neonCyan,
-        activeTrackColor: AppTheme.neonCyan.withValues(alpha: 0.3),
+        activeColor: AppTheme.accent,
+        activeTrackColor: AppTheme.accent.withValues(alpha: 0.3),
         inactiveThumbColor: Colors.grey,
         inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
       ),
@@ -138,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('خروج', style: TextStyle(color: AppTheme.cyberRed)),
+              child: const Text('خروج', style: TextStyle(color: AppTheme.danger)),
             ),
           ],
         ),
@@ -206,10 +206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         decoration: BoxDecoration(
           color: AppTheme.surfaceDark.withValues(alpha: 0.5),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.cyberRed.withValues(alpha: 0.5)),
+          border: Border.all(color: AppTheme.danger.withValues(alpha: 0.5)),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.cyberRed.withValues(alpha: 0.1),
+              color: AppTheme.shadow,
               blurRadius: 10,
               spreadRadius: 1,
             ),
@@ -218,12 +218,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.link, color: AppTheme.cyberRed),
+            const Icon(Icons.link, color: AppTheme.danger),
             const SizedBox(width: 12),
             Text(
               'ربط الحساب: Google / Apple',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: AppTheme.cyberRed,
+                    color: AppTheme.danger,
                     fontWeight: FontWeight.bold,
                   ),
             ),

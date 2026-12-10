@@ -313,11 +313,11 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
     required String hint,
     IconData? icon,
     Widget? suffix,
-    Color focusColor = AppTheme.neonCyan,
+    Color focusColor = AppTheme.accent,
     double letterSpacing = 0,
   }) {
     return InputDecoration(
-      prefixIcon: icon == null ? null : Icon(icon, color: AppTheme.neonCyan, size: 20),
+      prefixIcon: icon == null ? null : Icon(icon, color: AppTheme.accent, size: 20),
       suffixIcon: suffix,
       hintText: hint,
       hintStyle: TextStyle(color: Colors.white38, letterSpacing: letterSpacing),
@@ -377,7 +377,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
         backgroundColor: AppTheme.surfaceDark,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppTheme.neonCyan, width: 2),
+          side: const BorderSide(color: AppTheme.accent, width: 2),
         ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
@@ -385,7 +385,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(isOtp ? Icons.chat : Icons.shield_outlined,
-                  color: isOtp ? Colors.greenAccent : AppTheme.neonCyan, size: 48),
+                  color: isOtp ? AppTheme.success : AppTheme.accent, size: 48),
               const SizedBox(height: 16),
               Text(
                 _title,
@@ -405,13 +405,13 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: AppTheme.cyberRed.withValues(alpha: 0.15),
+                      color: AppTheme.danger.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.cyberRed.withValues(alpha: 0.4)),
+                      border: Border.all(color: AppTheme.danger.withValues(alpha: 0.4)),
                     ),
                     child: Text(
                       _errorMessage,
-                      style: const TextStyle(color: AppTheme.cyberRed, fontSize: 13),
+                      style: const TextStyle(color: AppTheme.danger, fontSize: 13),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -443,7 +443,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                   style: const TextStyle(color: Colors.white, fontSize: 24, letterSpacing: 8),
                   decoration: _fieldDecoration(
                     hint: '------',
-                    focusColor: Colors.greenAccent,
+                    focusColor: AppTheme.success,
                     letterSpacing: 8,
                   ).copyWith(counterText: ''),
                 ),
@@ -459,7 +459,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                         ? 'إعادة الإرسال بعد $_resendSecondsLeft ثانية'
                         : 'إعادة إرسال الرمز',
                     style: TextStyle(
-                      color: _resendSecondsLeft > 0 ? Colors.white30 : Colors.greenAccent,
+                      color: _resendSecondsLeft > 0 ? Colors.white30 : AppTheme.success,
                       fontSize: 13,
                     ),
                   ),
@@ -472,7 +472,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: isOtp ? Colors.greenAccent : AppTheme.neonCyan,
+                    backgroundColor: isOtp ? AppTheme.success : AppTheme.accent,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -495,7 +495,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
               if (!isOtp)
                 TextButton(
                   onPressed: _isLoading ? null : _startPasswordReset,
-                  child: const Text('نسيت الرمز السري؟', style: TextStyle(color: AppTheme.neonCyan)),
+                  child: const Text('نسيت الرمز السري؟', style: TextStyle(color: AppTheme.accent)),
                 ),
 
               TextButton(
