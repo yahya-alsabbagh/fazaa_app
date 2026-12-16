@@ -16,6 +16,7 @@ const {
   requireConfig,
   settleBase,
   settleArmy,
+  armyDoc,
   queueEndsAt,
   trainingCapacity,
   assertAffordable,
@@ -113,7 +114,7 @@ exports.trainUnits = gameCall(async (data, context) => {
 
     tx.update(userRef, deductionPatch(cost));
     if (Object.keys(base.patch).length) tx.update(baseRef, base.patch);
-    tx.set(armyRef, { units: army.units, queues: army.queues, updatedAt: now });
+    tx.set(armyRef, armyDoc(army, now));
 
     return { unitId, count, completeAt: startAt + count * secondsPerUnit * 1000 };
   });

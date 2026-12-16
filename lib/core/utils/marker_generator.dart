@@ -32,6 +32,38 @@ class MarkerGenerator {
     return data!.buffer.asUint8List();
   }
 
+  /// علامة جيش يسير على الخريطة: دائرة بلون الطرف ([fill]: لوني أو لون
+  /// العدو) وبداخلها سهمان متتاليان يشيران للأعلى. تُدار بـMarker.rotation
+  /// نحو الوجهة، فالسهم يشير إلى اتجاه السير.
+  static Future<Uint8List> createArmyMarker(Color fill) async {
+    const size = 56.0;
+    const center = Offset(size / 2, size / 2);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawCircle(center.translate(0, 1.5), 22,
+        Paint()..color = AppTheme.shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawCircle(center, 22, Paint()..color = AppTheme.textPrimary);
+    canvas.drawCircle(center, 18, Paint()..color = fill);
+    final chevron = Paint()
+      ..color = AppTheme.textPrimary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    for (final dy in [-4.0, 5.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(center.dx - 8, center.dy + dy + 4)
+          ..lineTo(center.dx, center.dy + dy - 4)
+          ..lineTo(center.dx + 8, center.dy + dy + 4),
+        chevron,
+      );
+    }
+    final image = await recorder.endRecording().toImage(size.toInt(), size.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+
   static Future<ui.Image?> loadUiImage(String assetPath) async {
     try {
       final data = await rootBundle.load(assetPath);

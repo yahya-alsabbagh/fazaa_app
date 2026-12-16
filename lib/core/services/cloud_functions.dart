@@ -30,6 +30,8 @@ class FunctionsWarmer {
     'collectProduction',
     'buildTower',
     'startTowerTech',
+    'sendAttack',
+    'advanceMarch',
   ];
   static const _interval = Duration(minutes: 7);
 

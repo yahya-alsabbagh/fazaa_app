@@ -16,6 +16,7 @@ import 'core/services/resource_service.dart';
 import 'core/services/inbox_service.dart';
 import 'core/services/account_service.dart';
 import 'core/services/army_service.dart';
+import 'core/services/combat_service.dart';
 import 'features/auth/login_screen.dart';
 import 'core/services/cloud_functions.dart';
 
@@ -109,6 +110,11 @@ Future<void> main() async {
         // كسول: مستمع الجيش يبدأ أول ما تنفتح شاشة الثكنة.
         ChangeNotifierProvider<ArmyService>(
           create: (_) => ArmyService(),
+        ),
+        // غير كسول: الهجمات القادمة وتقارير المعارك تظهر على الخريطة أول ما تنفتح اللعبة.
+        ChangeNotifierProvider<CombatService>(
+          create: (_) => CombatService(),
+          lazy: false,
         ),
       ],
       child: const FazaaApp(),

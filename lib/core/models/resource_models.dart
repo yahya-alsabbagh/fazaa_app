@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'combat.dart';
 import 'game_rules.dart';
 
 /// حقل مورد واحد (Layer B — حقول الموارد اليومية). معرّف المستند = فهرس H3
@@ -234,6 +235,9 @@ class GameConfigModel {
   final List<TowerDef> towers;
   final TowerTechConfig? towerTech;
 
+  /// إعدادات القتال (null لو ناقصة بالإعدادات).
+  final BattleConfig? battle;
+
   String resourceName(String resource) => resourceDisplayName[resource] ?? resource;
 
   const GameConfigModel({
@@ -260,6 +264,7 @@ class GameConfigModel {
     this.trainingQueueMaxBatches = 1,
     this.towers = const [],
     this.towerTech,
+    this.battle,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -301,6 +306,7 @@ class GameConfigModel {
       trainingQueueMaxBatches: (data['trainingQueueMaxBatches'] as num?)?.toInt() ?? 1,
       towers: TowerDef.listFromConfig(data),
       towerTech: TowerTechConfig.fromConfig(data),
+      battle: BattleConfig.fromConfig(data),
     );
   }
 }

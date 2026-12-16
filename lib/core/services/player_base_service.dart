@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../models/combat.dart';
 import '../utils/geohash.dart';
 import 'cloud_functions.dart';
 
@@ -21,12 +22,14 @@ class OtherPlayerBase {
   final LatLng position;
   final String playerName;
   final int hqLevel;
+  final ShieldFields shield;
 
   const OtherPlayerBase({
     required this.ownerId,
     required this.position,
     required this.playerName,
     this.hqLevel = 1,
+    this.shield = const ShieldFields(),
   });
 }
 
@@ -172,6 +175,11 @@ class PlayerBaseService extends ChangeNotifier {
   int get hqLevel => _hqLevel;
   HqUpgradeState? get hqUpgrade => _hqUpgrade ?? _pendingHq;
   List<OtherPlayerBase> get otherBases => _otherBases.values.toList(growable: false);
+  OtherPlayerBase? otherBase(String uid) => _otherBases[uid];
+
+  /// حقول درع قاعدتي (المواصفات 11.5).
+  ShieldFields get myShield => _myShield;
+  ShieldFields _myShield = const ShieldFields();
 
   /// البرج في الموقع [slot] (قيد البناء أو مبني)، أو null إن كان فارغاً.
   TowerState? towerAt(int slot) => _towers['$slot'] ?? _pendingTowers['$slot'];
@@ -299,6 +307,7 @@ class PlayerBaseService extends ChangeNotifier {
         position: LatLng(lat, lng),
         playerName: (data['playerName'] as String?) ?? 'لاعب',
         hqLevel: (data['hqLevel'] as num?)?.toInt() ?? 1,
+        shield: ShieldFields.fromBaseDoc(data),
       );
     }
     notifyListeners();
@@ -365,6 +374,7 @@ class PlayerBaseService extends ChangeNotifier {
     }
 
     _hasBase = true;
+    _myShield = ShieldFields.fromBaseDoc(data);
     _myBase = LatLng(lat, lng);
     _hqLevel = hqLevel;
     _hqUpgrade = hqUpgrade;

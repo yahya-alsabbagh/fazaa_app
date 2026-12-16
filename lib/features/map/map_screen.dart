@@ -15,6 +15,8 @@ import 'package:provider/provider.dart';
 import '../../main.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/clan_service.dart';
+import '../../core/models/combat.dart';
+import '../../core/services/combat_service.dart';
 import '../../core/services/player_base_service.dart';
 import '../../core/services/resource_service.dart';
 import '../../core/services/h3_service_interface.dart';
@@ -28,6 +30,8 @@ import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
 import '../base/base_view_screen.dart';
+import '../combat/attack_sheet.dart';
+import '../combat/battle_reports.dart';
 
 
 class MainMapScreen extends StatefulWidget {
@@ -112,6 +116,15 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   BytesMapBitmap? _myBaseIconDescriptor;
   BytesMapBitmap? _enemyBaseIconDescriptor;
   BytesMapBitmap? _truckIconDescriptor;
+
+  // علامتا الجيوش على الخريطة: جيشي، والجيش المعادي القادم نحوي.
+  BytesMapBitmap? _myArmyIcon;
+  BytesMapBitmap? _enemyArmyIcon;
+
+  // تقارير المعارك المعروفة، حتى يظهر إشعار عند وصول تقرير جديد فقط.
+  final Set<String> _knownReportIds = {};
+  bool _reportsPrimed = false;
+  CombatService? _combat;
   bool _hasShownBuildPrompt = false;
   bool _isPlacingBase = false;
   LatLng? _pendingBasePosition;
@@ -184,6 +197,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     _loadBaseIcons();
     _loadTruckIcon();
     _loadPlayerDot();
+    _loadArmyIcons();
+    _combat = context.read<CombatService>()..addListener(_onCombatChanged);
 
     // الاستلام يحدث تلقائياً بالخلفية عند عودة العربة، فبلا هذا الإشعار لن
     // يلاحظ اللاعب أنه حصل على موارد إطلاقاً.
@@ -199,6 +214,42 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         _showSnack('عادت العربة ومعها ${reward.quantity} $name$crit');
       }
     });
+  }
+
+  Future<void> _loadArmyIcons() async {
+    final mine = await MarkerGenerator.createArmyMarker(AppTheme.successFill);
+    final enemy = await MarkerGenerator.createArmyMarker(AppTheme.dangerFill);
+    if (!mounted) return;
+    setState(() {
+      _myArmyIcon = BitmapDescriptor.bytes(mine, width: 30, height: 30);
+      _enemyArmyIcon = BitmapDescriptor.bytes(enemy, width: 30, height: 30);
+    });
+  }
+
+  /// إشعار عند وصول تقرير معركة جديد (حُسمت معركة لي أو عليّ).
+  void _onCombatChanged() {
+    final combat = _combat;
+    if (combat == null || !mounted || !combat.reportsLoaded) return;
+    final fresh = combat.reports.where((r) => !_knownReportIds.contains(r.id)).toList();
+    _knownReportIds.addAll(fresh.map((r) => r.id));
+    if (!_reportsPrimed) {
+      _reportsPrimed = true;
+      return;
+    }
+    for (final r in fresh.where((r) => !r.seen).take(1)) {
+      final color = !r.isBattle ? AppTheme.surfaceRaised : (r.won ? AppTheme.successFill : AppTheme.dangerFill);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(r.title, textAlign: TextAlign.center),
+        backgroundColor: color,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'التقرير',
+          textColor: AppTheme.textPrimary,
+          onPressed: () => openBattleReport(context, r),
+        ),
+      ));
+    }
   }
 
   /// Resolves the very first camera position from a real GPS fix before the
@@ -644,6 +695,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
     routeObserver.unsubscribe(this);
     _locationSub?.cancel();
     _rewardSub?.cancel();
+    _combat?.removeListener(_onCombatChanged);
     _convoyAnimationTimer?.cancel();
     _convoyPositionTimer?.cancel();
     _followTimer?.cancel();
@@ -811,6 +863,16 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       if (!mounted) return;
       _countdownLabelBytes[convoy.id] = bytes;
     }
+    final combat = context.read<CombatService>();
+    for (final march in [...combat.myMarches, ...combat.incoming]) {
+      final left = march.dueAt.difference(DateTime.now());
+      final bytes = await MarkerGenerator.createCountdownLabel(
+        left.isNegative ? 'معركة!' : _formatCountdown(left),
+        backgroundColor: combat.incoming.contains(march) ? const Color(0xE6A8432F) : const Color(0xE634322A),
+      );
+      if (!mounted) return;
+      _countdownLabelBytes['march_${march.id}'] = bytes;
+    }
     if (mounted) setState(() {});
   }
 
@@ -931,6 +993,23 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         },
       ),
     );
+  }
+
+  /// قاعدة لاعب آخر: معلوماته ودرعه، ومنها يُرسل الهجوم.
+  void _showEnemyBaseSheet(OtherPlayerBase target) {
+    _showMapSheet(
+      (sheetContext) => EnemyBaseSheet(
+        target: target,
+        onSent: (arriveAt) {
+          if (!mounted) return;
+          _showSnack('انطلق جيشك! يوصل خلال ${_formatCountdown(arriveAt.difference(DateTime.now()))}');
+        },
+      ),
+    );
+  }
+
+  void _showMarchSheet(String marchId) {
+    _showMapSheet((sheetContext) => MarchSheet(marchId: marchId));
   }
 
   void _showSnack(String message, {bool isError = false}) {
@@ -1060,6 +1139,41 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       ));
     }
 
+    // قواعد اللاعبين الآخرين: ضغطة تفتح ورقة الهجوم، والقاعدة المحمية
+    // بدرع تحيطها دائرة ذهبية شفافة.
+    final battleConfig = resourceService.config?.battle;
+    final now = DateTime.now();
+    for (final other in baseService.otherBases) {
+      final shielded = battleConfig != null && other.shield.activeAt(battleConfig, other.hqLevel, now) != null;
+      resourceFieldTapZones.add(Circle(
+        circleId: CircleId('base_tap_${other.ownerId}'),
+        center: other.position,
+        radius: _kBaseFootprintMeters * (shielded ? 0.75 : 0.5),
+        fillColor: shielded ? AppTheme.accent.withValues(alpha: 0.18) : Colors.transparent,
+        strokeColor: shielded ? AppTheme.accent : Colors.transparent,
+        strokeWidth: shielded ? 2 : 0,
+        consumeTapEvents: true,
+        zIndex: 2,
+        onTap: () {
+          if (!_mapTapsBlocked && !_isPlacingBase) _showEnemyBaseSheet(other);
+        },
+      ));
+    }
+    final myShield = battleConfig == null || !baseService.hasBase
+        ? null
+        : baseService.myShield.activeAt(battleConfig, baseService.hqLevel, now);
+    if (myShield != null && baseService.myBase != null && !_isPlacingBase) {
+      resourceFieldTapZones.add(Circle(
+        circleId: const CircleId('my_base_shield'),
+        center: baseService.myBase!,
+        radius: _kBaseFootprintMeters * 0.75,
+        fillColor: AppTheme.accent.withValues(alpha: 0.18),
+        strokeColor: AppTheme.accent,
+        strokeWidth: 2,
+        zIndex: 1,
+      ));
+    }
+
     if (!_isPlacingBase && baseService.hasBase && baseService.myBase != null) {
       resourceFieldTapZones.add(Circle(
         circleId: const CircleId('my_base_tap'),
@@ -1136,7 +1250,45 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         }
       }
     }
-    _manageConvoyAnimationTimer(convoyMarkers.isNotEmpty);
+    // الجيوش: جيشي (زيتوني) في طريقه أو راجع، والجيوش المعادية القادمة
+    // نحوي (أحمر). خط مستقيم بين القاعدتين، والعلامة تمشي عليه بالوقت.
+    final combat = context.watch<CombatService>();
+    final Set<Marker> marchMarkers = {};
+    for (final march in [...combat.myMarches, ...combat.incoming]) {
+      final enemy = combat.incoming.contains(march);
+      final icon = enemy ? _enemyArmyIcon : _myArmyIcon;
+      if (icon == null) continue;
+      final pos = march.positionAt(now);
+      convoyRoutes.add(Polyline(
+        polylineId: PolylineId('march_route_${march.id}'),
+        points: [march.from, march.to],
+        color: enemy ? AppTheme.dangerFill.withValues(alpha: 0.8) : AppTheme.successFill.withValues(alpha: 0.8),
+        width: 3,
+        zIndex: 121,
+      ));
+      marchMarkers.add(Marker(
+        markerId: MarkerId('march_${march.id}'),
+        position: pos,
+        icon: icon,
+        anchor: const Offset(0.5, 0.5),
+        rotation: march.isReturning ? _bearingDegrees(march.to, march.from) : _bearingDegrees(march.from, march.to),
+        flat: true,
+        zIndexInt: 165,
+        onTap: () => _showMarchSheet(march.id),
+      ));
+      final label = _countdownLabelBytes['march_${march.id}'];
+      if (label != null) {
+        marchMarkers.add(Marker(
+          markerId: MarkerId('march_countdown_${march.id}'),
+          position: pos,
+          icon: BitmapDescriptor.bytes(label),
+          anchor: const Offset(0.5, 2.0),
+          zIndexInt: 171,
+          onTap: () => _showMarchSheet(march.id),
+        ));
+      }
+    }
+    _manageConvoyAnimationTimer(convoyMarkers.isNotEmpty || marchMarkers.isNotEmpty);
 
     // أثناء التتبع تُرسم أيقونة اللاعب ثابتة بوسط الشاشة (أدناه)، وبدونه
     // علامة على الخريطة بموقعه المعروض.
@@ -1185,7 +1337,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 if (cam != null) _recomputeVisibleFields(cam.target, cam.zoom);
               },
               initialCameraPosition: _initialCamera!,
-              markers: {...myLocationMarkers, ...convoyMarkers, ...baseLevelBadgeMarkers},
+              markers: {...myLocationMarkers, ...convoyMarkers, ...marchMarkers, ...baseLevelBadgeMarkers},
               groundOverlays: allGroundOverlays,
               circles: resourceFieldTapZones,
               polylines: convoyRoutes,
@@ -1250,6 +1402,18 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                     ),
                     const SizedBox(height: 8),
                     const GuestBanner(),
+                    if (combat.incoming.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _IncomingAttackBanner(
+                        march: combat.incoming.first,
+                        more: combat.incoming.length - 1,
+                        onTap: () => _showMarchSheet(combat.incoming.first.id),
+                      ),
+                    ],
+                    if (myShield != null) ...[
+                      const SizedBox(height: 8),
+                      _ShieldChip(shield: myShield),
+                    ],
                   ],
                 ),
               ),
@@ -1377,9 +1541,9 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                               builder: (_) => const ClanScreen()));
                     },
                   ),
-                  Consumer<InboxService>(
-                    builder: (context, inboxService, child) {
-                      final hasUnread = inboxService.unreadCount > 0;
+                  Consumer2<InboxService, CombatService>(
+                    builder: (context, inboxService, combatService, child) {
+                      final hasUnread = inboxService.unreadCount > 0 || combatService.unseenReports > 0;
                       return _NavButton(
                         icon: Icons.mail_outline,
                         label: 'الرسائل',
@@ -2108,6 +2272,108 @@ class _NavButton extends StatelessWidget {
                   ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط تحذير أعلى الخريطة: جيش معادٍ في طريقه لقاعدتي (المواصفات 11.4).
+class _IncomingAttackBanner extends StatefulWidget {
+  final March march;
+  final int more;
+  final VoidCallback onTap;
+  const _IncomingAttackBanner({required this.march, required this.more, required this.onTap});
+
+  @override
+  State<_IncomingAttackBanner> createState() => _IncomingAttackBannerState();
+}
+
+class _IncomingAttackBannerState extends State<_IncomingAttackBanner> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.march.arriveAt.difference(DateTime.now());
+    final secs = left.isNegative ? 0 : left.inSeconds;
+    final clock = '${(secs ~/ 60).toString().padLeft(2, '0')}:${(secs % 60).toString().padLeft(2, '0')}';
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        color: AppTheme.dangerFill,
+        borderRadius: BorderRadius.circular(12),
+        elevation: 3,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber, color: AppTheme.textPrimary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'هجوم قادم من ${widget.march.ownerName}${widget.more > 0 ? ' و${widget.more} غيره' : ''}',
+                    style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(left.isNegative ? 'الآن' : clock,
+                    style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شارة درع قاعدتي والوقت المتبقي منه.
+class _ShieldChip extends StatelessWidget {
+  final ActiveShield shield;
+  const _ShieldChip({required this.shield});
+
+  @override
+  Widget build(BuildContext context) {
+    final left = shield.until.difference(DateTime.now());
+    final h = left.inHours;
+    final text = h >= 24 ? '${left.inDays} يوم' : (h > 0 ? '$h ساعة' : '${left.inMinutes.clamp(1, 59)} دقيقة');
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceDark.withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppTheme.accent),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.shield, color: AppTheme.accent, size: 16),
+              const SizedBox(width: 6),
+              Text('${shield.label}: $text',
+                  style: const TextStyle(color: AppTheme.textPrimary, fontSize: 12, fontWeight: FontWeight.bold)),
+            ],
+          ),
         ),
       ),
     );
