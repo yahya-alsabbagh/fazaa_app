@@ -111,6 +111,8 @@
 - **`armies/{uid}`** (يقراها صاحبها بس، ويكتبها السيرفر وحده):
   - `units.<unitId>` = العدد الجاهز.
   - `queues.<buildingId>` = قائمة دفعات `{unitId, count, startAt, secondsPerUnit}`.
+  - `away.<marchId>` = `{units, back}`: وحدات خارج القاعدة في مسيرة هجوم، تعود عند `back`.
+  - `wounded` = `[{units, at}]`: جرحى المستوصف، يعودون عند `at`. راجع `docs/combat.md`.
 
 ## الاكتمال الكسول
 ماكو cron.

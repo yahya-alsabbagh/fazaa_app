@@ -226,7 +226,57 @@ function settleArmy(army, now) {
     }
     if (remaining.length) queues[buildingId] = remaining;
   }
-  return { units, queues };
+
+  // الجيوش الخارجة (المواصفات 8.4): `away.<marchId>` = {units, back}. الوحدات
+  // خارج القاعدة حتى تعود (`back`)، ثم تنضم للجاهزة. `back` غائب ما دام
+  // الجيش في طريقه للهدف.
+  const away = {};
+  for (const [marchId, a] of Object.entries(army.away || {})) {
+    if (a.back && now >= a.back) addUnits(units, a.units);
+    else away[marchId] = a;
+  }
+  // جرحى المستوصف (المواصفات 11.6): `wounded` = [{units, at}] يعودون عند `at`.
+  const wounded = [];
+  for (const w of army.wounded || []) {
+    if (now >= w.at) addUnits(units, w.units);
+    else wounded.push(w);
+  }
+  return { units, queues, away, wounded };
+}
+
+function addUnits(target, add) {
+  for (const [id, n] of Object.entries(add || {})) {
+    if (n > 0) target[id] = (target[id] || 0) + n;
+  }
+}
+
+/** الحقول التي تُكتب لوثيقة الجيش بعد التسوية، كاملة (تُستعمل مع tx.set). */
+function armyDoc(army, now) {
+  return { units: army.units, queues: army.queues, away: army.away, wounded: army.wounded, updatedAt: now };
+}
+
+/** أقصى عدد جيوش خارجة في الوقت نفسه (المواصفات 8.4). */
+function maxArmies(config, hqLevel) {
+  const m = requireConfig(config.battle?.maxArmies, "battle.maxArmies");
+  return Math.min(m.cap, m.base + Math.floor(hqLevel / m.perLevels));
+}
+
+// ── الدروع (المواصفات 11.5، 11.6) ────────────────────────────────
+// درع اللاعب الجديد: من تثبيت القاعدة لمدة `newPlayerShieldDays` يوماً، أو حتى
+// يصل مركز القيادة إلى `newPlayerShieldMaxHq` (أيهما أسبق)، ويسقط نهائياً إن
+// هاجم اللاعب (`newbieShieldBroken`). درع ما بعد الهجوم ودرع سقف الغارات
+// اليومي يُحفظان في `shieldUntil` بوثيقة القاعدة، ويسقطان أيضاً إن هاجم.
+function shieldState(config, base, hqLevel, now) {
+  const b = requireConfig(config.battle, "battle");
+  const createdAt = base.createdAt?.toMillis ? base.createdAt.toMillis() : Number(base.createdAt) || 0;
+  if (!base.newbieShieldBroken && createdAt && hqLevel < b.newPlayerShieldMaxHq) {
+    const until = createdAt + b.newPlayerShieldDays * 86400000;
+    if (now < until) return { active: true, until, reason: "newPlayer" };
+  }
+  if ((base.shieldUntil || 0) > now) {
+    return { active: true, until: base.shieldUntil, reason: base.shieldReason || "postAttack" };
+  }
+  return { active: false, until: 0, reason: null };
 }
 
 /** سعة الدفعة الواحدة لمبنى تدريب بمستواه (`trainingCapacityTable.level<n>`). */
@@ -297,6 +347,10 @@ module.exports = {
   settleBase,
   armyCapacity,
   settleArmy,
+  armyDoc,
+  addUnits,
+  maxArmies,
+  shieldState,
   queueEndsAt,
   trainingCapacity,
   armyUsedStorage,

@@ -283,6 +283,9 @@ class UnitDef {
   final int attack;
   final int defense;
   final int health;
+
+  /// سرعة المسير (المواصفات 10.3). الجيش يمشي بسرعة أبطأ وحدة فيه.
+  final double speedKmh;
   final int order;
   final bool enabled;
   final String? lockedReason;
@@ -299,6 +302,7 @@ class UnitDef {
     required this.attack,
     required this.defense,
     required this.health,
+    this.speedKmh = 0,
     required this.order,
     required this.enabled,
     required this.lockedReason,
@@ -345,6 +349,7 @@ class UnitDef {
         attack: n('attack'),
         defense: n('defense'),
         health: n('health'),
+        speedKmh: (d['speedKmh'] as num?)?.toDouble() ?? 0,
         order: (d['order'] as num?)?.toInt() ?? 999,
         enabled: d['enabled'] != false,
         lockedReason: d['lockedReason'] as String?,

@@ -125,6 +125,9 @@ class _BarracksSheetState extends State<BarracksSheet> {
             _summary(ready, batchCapacity, building.trainingCapacityAt(level + 1), level, building.maxLevel),
             const SizedBox(height: 12),
             _readyArmy(ready, config),
+            for (final a in army.awayAt(now))
+              _arrivalLine(Icons.flag, a, config, now, a.at == null ? 'بمسيرة هجوم' : 'راجعين من المعركة'),
+            for (final w in army.woundedAt(now)) _arrivalLine(Icons.healing, w, config, now, 'جرحى بالمستوصف'),
             if (pending.isNotEmpty) ...[
               const SizedBox(height: 12),
               _queue(pending, config, now),
@@ -173,6 +176,24 @@ class _BarracksSheetState extends State<BarracksSheet> {
           style: const TextStyle(color: AppTheme.textMuted, fontSize: 11.5),
         ),
       ],
+    );
+  }
+
+  /// وحدات خارج القاعدة الآن: جيش بمسيرة أو راجع، أو جرحى يتعافون (المواصفات 11.6).
+  Widget _arrivalLine(IconData icon, UnitArrival a, GameConfigModel config, DateTime now, String label) {
+    final units = a.units.entries.map((e) => '${e.value} ${config.units[e.key]?.displayName ?? e.key}').join('، ');
+    final when = a.at == null ? '' : ' • يرجعون خلال ${formatDuration(a.at!.difference(now))}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: AppTheme.textMuted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('$label: $units$when', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+          ),
+        ],
+      ),
     );
   }
 

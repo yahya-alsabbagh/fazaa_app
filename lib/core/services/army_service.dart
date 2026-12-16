@@ -14,8 +14,9 @@ import 'cloud_functions.dart';
 /// من الوقت الحالي ([unitsAt]) بلا أي استدعاء سيرفر عند اكتمالها. السيرفر
 /// يثبّتها عند أول عملية تدريب لاحقة (functions/army.js).
 class ArmyService extends ChangeNotifier {
-  ArmyService() {
-    _authSub = FirebaseAuth.instance.authStateChanges().listen(_onUser);
+  /// [autoStart] = false لا يتصل بـFirebase (للمعاينة في الاختبارات).
+  ArmyService({bool autoStart = true}) {
+    if (autoStart) _authSub = FirebaseAuth.instance.authStateChanges().listen(_onUser);
   }
 
   StreamSubscription<User?>? _authSub;
@@ -23,6 +24,13 @@ class ArmyService extends ChangeNotifier {
 
   Map<String, int> _storedUnits = const {};
   Map<String, List<TrainingBatch>> _serverQueues = const {};
+
+  /// وحدات خارج القاعدة في مسيرات (`away.<marchId>`)، و[UnitArrival.at] وقت
+  /// رجوعها (null ما دامت في طريقها للهدف).
+  List<UnitArrival> _away = const [];
+
+  /// جرحى المستوصف (`wounded`) يعودون في وقتهم (المواصفات 11.6).
+  List<UnitArrival> _wounded = const [];
 
   // دفعات تبين فوراً لحظة الضغط على "درّب"، لحد ما توصل من قاعدة البيانات
   // أو يرفضها السيرفر. [_queues] = طوابير السيرفر + هذي الدفعات.
@@ -49,6 +57,8 @@ class ArmyService extends ChangeNotifier {
     _armySub?.cancel();
     _storedUnits = const {};
     _serverQueues = const {};
+    _away = const [];
+    _wounded = const [];
     _pending.clear();
     _rebuildQueues();
     notifyListeners();
@@ -73,6 +83,14 @@ class ArmyService extends ChangeNotifier {
     });
     _storedUnits = units;
     _serverQueues = queues;
+    _away = [
+      for (final e in ((data['away'] as Map?)?.cast<String, dynamic>() ?? {}).entries)
+        if (UnitArrival.fromMap(e.value, timeKey: 'back', id: e.key) case final a?) a,
+    ];
+    _wounded = [
+      for (final w in (data['wounded'] as List? ?? const []))
+        if (UnitArrival.fromMap(w, timeKey: 'at') case final a?) a,
+    ];
     _pending.forEach((buildingId, batches) =>
         batches.removeWhere((p) => (queues[buildingId] ?? const []).any((b) => _sameBatch(b, p))));
     _pending.removeWhere((_, batches) => batches.isEmpty);
@@ -80,9 +98,20 @@ class ArmyService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// الوحدات الجاهزة عند [now] (المخزّنة + المكتملة من الطوابير).
+  /// الوحدات الخارجة في مسيرات ولم ترجع بعد عند [now].
+  List<UnitArrival> awayAt(DateTime now) => [for (final a in _away) if (!a.arrivedBy(now)) a];
+
+  /// الجرحى الذين لم يعودوا بعد عند [now].
+  List<UnitArrival> woundedAt(DateTime now) => [for (final w in _wounded) if (!w.arrivedBy(now)) w];
+
+  /// الوحدات الجاهزة عند [now] (المخزّنة + المكتملة من الطوابير + الراجعة
+  /// من المسيرات + الجرحى المتعافين)، بنفس التسوية الكسولة في السيرفر.
   Map<String, int> unitsAt(DateTime now) {
     final units = Map<String, int>.from(_storedUnits);
+    for (final a in [..._away, ..._wounded]) {
+      if (!a.arrivedBy(now)) continue;
+      a.units.forEach((id, n) => units[id] = (units[id] ?? 0) + n);
+    }
     for (final queue in _queues.values) {
       for (final batch in queue) {
         final done = batch.doneAt(now);
@@ -161,5 +190,31 @@ class ArmyService extends ChangeNotifier {
     _authSub?.cancel();
     _armySub?.cancel();
     super.dispose();
+  }
+}
+
+/// مجموعة وحدات تعود للقاعدة في وقت معيّن: جيش راجع من مسيرة أو جرحى.
+class UnitArrival {
+  final String? marchId;
+  final Map<String, int> units;
+
+  /// وقت العودة، أو null لجيش ما زال في طريقه للهدف.
+  final DateTime? at;
+
+  const UnitArrival({this.marchId, required this.units, required this.at});
+
+  bool arrivedBy(DateTime now) => at != null && !now.isBefore(at!);
+
+  int get total => units.values.fold(0, (a, b) => a + b);
+
+  static UnitArrival? fromMap(Object? raw, {required String timeKey, String? id}) {
+    final m = (raw as Map?)?.cast<String, dynamic>();
+    if (m == null) return null;
+    final units = <String, int>{};
+    ((m['units'] as Map?)?.cast<String, dynamic>() ?? const {}).forEach((k, v) {
+      if (v is num && v > 0) units[k] = v.toInt();
+    });
+    final ms = (m[timeKey] as num?)?.toInt();
+    return UnitArrival(marchId: id, units: units, at: ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms));
   }
 }

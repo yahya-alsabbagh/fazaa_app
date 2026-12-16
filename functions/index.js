@@ -7,22 +7,28 @@ admin.initializeApp();
 // التحقق من رقم الهاتف عبر واتساب + فحص وجود الحساب. راجع auth.js
 Object.assign(exports, require("./auth"));
 
-// Server-side replacement for the old client-side "garbage collector":
-// when a user's Firestore profile doc is deleted, delete every territory
-// they owned. Runs with Admin SDK privileges, so it isn't affected by the
-// owner-only territory rules in firestore.rules.
+// حذف وثيقة اللاعب (users/{uid}) يحذف كل بياناته التابعة، أياً كانت الأداة
+// التي حذفته (اللعبة أو لوحة التحكم): أقاليمه القديمة، وقاعدته، وجيشه،
+// وعرباته، ومسيراته، والمجموعات الفرعية تحت وثيقته (تقارير المعارك، والعدّادات،
+// والرسائل). يعمل بصلاحيات السيرفر فلا تقيّده قواعد الأمان.
 exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => {
     const uid = params.uid;
     const db = admin.firestore();
+    const owned = async (collection) => {
+      const snap = await db.collection(collection).where("ownerId", "==", uid).get();
+      await Promise.all(snap.docs.map((d) => d.ref.delete()));
+      return snap.size;
+    };
 
-    const orphaned = await db.collection("territories").where("ownerId", "==", uid).get();
-    if (orphaned.empty) return null;
-
-    const batch = db.batch();
-    orphaned.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-
-    console.log(`[cleanupOrphanedTerritories] Deleted ${orphaned.size} territories for deleted user ${uid}`);
+    const [territories, convoys, marches] = await Promise.all([
+      owned("territories"), owned("convoys"), owned("marches"),
+    ]);
+    await Promise.all([
+      db.collection("playerBases").doc(uid).delete(),
+      db.collection("armies").doc(uid).delete(),
+      db.recursiveDelete(db.collection("users").doc(uid)),
+    ]);
+    console.log(`[cleanupOrphanedTerritories] ${uid}: ${territories} territories, ${convoys} convoys, ${marches} marches, base, army and subcollections deleted`);
     return null;
   });
 
@@ -43,3 +49,6 @@ Object.assign(exports, require("./production"));
 
 // الأبراج الدفاعية وتقنيتها. راجع towers.js
 Object.assign(exports, require("./towers"));
+
+// الهجوم على القواعد والمعارك وتقاريرها. راجع marches.js وbattle.js
+Object.assign(exports, require("./marches"));

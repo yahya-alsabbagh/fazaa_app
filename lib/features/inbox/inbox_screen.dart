@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' as intl;
 import '../../core/services/inbox_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/models/inbox_message.dart';
+import '../combat/battle_reports.dart';
 
 class InboxScreen extends StatelessWidget {
   const InboxScreen({super.key});
@@ -11,7 +12,7 @@ class InboxScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         backgroundColor: AppTheme.scaffoldBg,
         appBar: AppBar(
@@ -47,7 +48,10 @@ class InboxScreen extends StatelessWidget {
             labelColor: AppTheme.accent,
             unselectedLabelColor: Colors.white54,
             labelStyle: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+            isScrollable: true,
+            tabAlignment: TabAlignment.center,
             tabs: [
+              Tab(text: 'المعارك'),
               Tab(text: 'رسائل النظام'),
               Tab(text: 'صندوق الوارد'),
               Tab(text: 'الرسائل المرسلة'),
@@ -62,6 +66,7 @@ class InboxScreen extends StatelessWidget {
 
             return TabBarView(
               children: [
+                const BattleReportsList(),
                 _buildMessageList(context, inboxService, systemMessages),
                 _buildMessageList(context, inboxService, inboxMessages),
                 _buildMessageList(context, inboxService, sentMessages),

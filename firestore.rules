@@ -30,12 +30,13 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isSignedIn();
 
-      // `gems` و`builders` (المواصفات 17.1) و`extraConvoySlots` (د25) للسيرفر وحده، مثل `resources`.
+      // `gems` و`builders` (المواصفات 17.1) و`extraConvoySlots` (د25) و`attacksLaunched`
+      // (عدّاد الهجمات، يحدّ الضيف) للسيرفر وحده، مثل `resources`.
       allow create: if isSignedIn() && request.auth.uid == uid
-        && !request.resource.data.keys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots']);
+        && !request.resource.data.keys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots', 'attacksLaunched']);
 
       allow update: if isSignedIn() && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resources', 'gems', 'builders', 'extraConvoySlots', 'attacksLaunched'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['gold'])
           || !('gold' in resource.data)                     // أول تعيين فعلي (_createInitialUser) — مسموح
@@ -44,6 +45,15 @@ service cloud.firestore {
 
       match /inbox/{messageId} {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+
+      // تقارير المعارك (functions/marches.js): يكتبها السيرفر، ويقرأها صاحبها،
+      // ولا يغيّر منها إلا علامة القراءة `seen`.
+      match /battleReports/{reportId} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow update: if isSignedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+        allow create, delete: if false;
       }
 
       // Daily presence/convoy counters — server-only (sendConvoy/
@@ -123,6 +133,15 @@ service cloud.firestore {
     // الكتابة عبر trainUnits فقط (functions/army.js).
     match /armies/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // ── marches/{marchId} ──────────────────────────────────────────
+    // الجيوش المهاجمة (functions/marches.js). يقرأها صاحبها، والمستهدف حتى
+    // يرى الهجوم القادم ويستعد له (المواصفات 11.4). الكتابة من السيرفر وحده.
+    match /marches/{marchId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || resource.data.targetUid == request.auth.uid);
       allow write: if false;
     }
 
