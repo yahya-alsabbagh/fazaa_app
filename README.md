@@ -17,7 +17,7 @@ python tools/serve_web.py
 ```
 
 ## النشر
-- **الموقع**: `tools\deploy_web.bat` (يبني ويرفع لـ Firebase Hosting).
+- **الموقع**: `tools\deploy_web.bat` (يبني ويرفع لـ Firebase Hosting). قبل الرفع يفحص `tools/prepare_web_deploy.js` البناء ويوقفه إن كان ناقصاً. التفاصيل في `docs/web_startup.md`.
 - **دوال السيرفر**: `firebase deploy --only functions` (المكتبات تُنصَّب من `functions/package.json`، المجلد `functions/node_modules` غير مرفوع للريبو — للتشغيل المحلي: `cd functions && npm install`).
 - **قواعد Firestore**: `firebase deploy --only firestore:rules`.
 

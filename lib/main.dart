@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
@@ -18,13 +21,37 @@ import 'core/services/account_service.dart';
 import 'core/services/army_service.dart';
 import 'core/services/combat_service.dart';
 import 'features/auth/login_screen.dart';
+import 'features/map/map_screen.dart';
+import 'core/utils/returning_player.dart';
+import 'core/web/web_ready.dart';
 import 'core/services/cloud_functions.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
 
+/// يُخرج اللاعب فقط إن حُذف حسابه أو عُطّل. خطأ الشبكة لا يُخرجه أبداً.
+Future<void> _verifyStoredUser(User user) async {
+  const gone = {'user-not-found', 'user-disabled', 'user-token-expired', 'invalid-user-token'};
+  try {
+    await user.reload();
+  } on FirebaseAuthException catch (e) {
+    if (!gone.contains(e.code)) return;
+    debugPrint('[Fazaa] Stored account is gone (${e.code}). Starting a new guest session.');
+    await FirebaseAuth.instance.signOut();
+    await FirebaseAuth.instance.signInAnonymously();
+  } catch (_) {}
+}
+
 Future<void> main() async {
   // 1. Ensure Flutter engine is initialized before any platform calls
   WidgetsFlutterBinding.ensureInitialized();
+  // الخطوط الأساسية مضمّنة (assets/google_fonts) وتُحمَّل قبل أول شاشة، فلا
+  // يظهر النص بخط بديل ولا يُنزَّل خط احتياطي من الشبكة.
+  final fontsReady = GoogleFonts.pendingFonts([
+    GoogleFonts.cairo(),
+    GoogleFonts.cairo(fontWeight: FontWeight.w700),
+    GoogleFonts.changa(fontWeight: FontWeight.w600),
+    GoogleFonts.changa(fontWeight: FontWeight.w700),
+  ]).timeout(const Duration(seconds: 4), onTimeout: () => const []).catchError((_) => const []);
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     
@@ -36,16 +63,11 @@ Future<void> main() async {
       }
     }
 
-    // Wait for the auth state to restore from IndexedDB
+    // الجلسة المحفوظة تُستعاد محلياً بلا شبكة.
     final initialUser = await FirebaseAuth.instance.authStateChanges().first;
     if (initialUser != null) {
-      try {
-        await initialUser.reload();
-      } catch (e) {
-        debugPrint('[Fazaa] User token invalid (deleted from console). Signing out...');
-        await FirebaseAuth.instance.signOut();
-        await FirebaseAuth.instance.signInAnonymously();
-      }
+      // التحقق من أن الحساب ما زال موجوداً يجري في الخلفية فلا يؤخر الفتح.
+      unawaited(_verifyStoredUser(initialUser));
     } else {
       await FirebaseAuth.instance.signInAnonymously();
     }
@@ -79,6 +101,8 @@ Future<void> main() async {
       ),
     );
   }
+
+  await fontsReady;
 
   // دوال اللعب تبقى شغالة وقت ما اللعبة مفتوحة، فالضغطات ما تنتظر تشغيلها.
   FunctionsWarmer().start();
@@ -171,29 +195,32 @@ class _SplashScreenState extends State<SplashScreen>
     _initAndNavigate();
   }
 
-  Future<void> _initAndNavigate() async {
-    try {
-      await Future.wait([
-        // Minimum splash display time
-        Future<void>.delayed(const Duration(seconds: 4)), // Increased to 4s for better feel
-        // Location permission check with timeout for Web stability
-        _initLocation().timeout(const Duration(seconds: 3), onTimeout: () {
-          debugPrint('[SplashScreen] Location check timed out - proceeding to map.');
-        }),
-      ]);
-    } catch (e) {
-      debugPrint('[SplashScreen] Init error: $e');
-    }
+  /// تعذّر تحميل الخريطة: يظهر زر إعادة المحاولة بدل التعليق.
+  bool _scriptsFailed = false;
 
+  Future<void> _initAndNavigate() async {
+    final results = await Future.wait<Object?>([
+      waitForPageScripts(),
+      ReturningPlayer.check(FirebaseAuth.instance.currentUser),
+      // إذن الموقع يُطلب هنا، ولا ينتظره الفتح أكثر من 3 ثوانٍ.
+      _initLocation().timeout(const Duration(seconds: 3), onTimeout: () {}),
+      // أقل مدة للشاشة حتى لا تومض.
+      Future<void>.delayed(const Duration(milliseconds: 600)),
+    ]);
     if (!mounted) return;
+    if (results[0] != true) {
+      setState(() => _scriptsFailed = true);
+      return;
+    }
+    final returning = results[1] == true;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const LoginScreen(),
+        pageBuilder: (_, __, ___) => returning ? const MainMapScreen() : const LoginScreen(),
         transitionsBuilder: (_, animation, __, child) => FadeTransition(
           opacity: animation,
           child: child,
         ),
-        transitionDuration: const Duration(milliseconds: 1000),
+        transitionDuration: const Duration(milliseconds: 350),
       ),
     );
   }
@@ -271,15 +298,27 @@ class _SplashScreenState extends State<SplashScreen>
 
             const SizedBox(height: 40),
 
-            // ── Loading Indicator ──────────────────────────
-            SizedBox(
-              width: 180,
-              child: LinearProgressIndicator(
-                color: AppTheme.accent,
-                backgroundColor: AppTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(4),
+            if (_scriptsFailed) ...[
+              Text(
+                'تعذّر تحميل الخريطة. تأكد من الاتصال وأعد المحاولة.',
+                style: textTheme.bodyMedium?.copyWith(color: AppTheme.textMuted),
+                textAlign: TextAlign.center,
               ),
-            ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: reloadPage,
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ] else
+              SizedBox(
+                width: 180,
+                child: LinearProgressIndicator(
+                  color: AppTheme.accent,
+                  backgroundColor: AppTheme.surfaceDark,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
           ],
         ),
       ),

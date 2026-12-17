@@ -29,30 +29,25 @@
   <title>فزعة — Fazaa</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- Force clean boot: kill service workers + clear stale caches -->
+  <!-- اتصالات مبكرة بخوادم المحرك والخرائط والحساب، فتبدأ أسرع. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://maps.googleapis.com">
+  <link rel="preconnect" href="https://firestore.googleapis.com">
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
+
+  <!-- اللعبة لا تستخدم عامل خدمة: يُلغى أي عامل قديم من نسخ سابقة حتى لا يقدّم ملفات قديمة. -->
   <script>
-    (async function () {
-      // 1. Unregister ALL service workers so stale cached code is never served
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        for (const reg of registrations) { await reg.unregister(); }
-      }
-      // 2. Purge the Cache Storage API entries used by Flutter's service worker
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        for (const key of keys) { await caches.delete(key); }
-      }
-    })();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      }).catch(function () {});
+    }
   </script>
 
-  <!-- H3 Hexagonal Grid — bundled locally (assets/js/h3-js.min.js) instead of a
-       CDN: an external unpkg.com dependency is a render-blocking single point
-       of failure — any CDN slowdown/block stalls the whole page's boot. -->
-  <script src="assets/js/h3-js.min.js"></script>
-
-  <!-- Google Maps JavaScript API — Loading in keyless (degraded) mode for development -->
-  <!-- TODO: أضف مفتاح الـ API الخاص بك هنا بدلاً من كلمة YOUR_API_KEY -->
-  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyANj1PtHpYSKl-IVDr19hhssrK0l5uUbZs&v=3.exp"></script>
+  <!-- h3 وخرائط Google بلا حجب (defer): تظهر شاشة التحميل فوراً، والتطبيق
+       ينتظر جاهزيتهما قبل فتح الخريطة (lib/core/web/web_ready.dart). -->
+  <script defer src="assets/js/h3-js.min.js"></script>
+  <script defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyANj1PtHpYSKl-IVDr19hhssrK0l5uUbZs&v=3.exp"></script>
 
   <style>
     body {
@@ -132,6 +127,30 @@
       animation: loading-slide 1.2s ease-in-out infinite;
     }
 
+    .retry {
+      display: none;
+      margin-top: 28px;
+      text-align: center;
+      color: #B5A989;
+      font-size: 14px;
+    }
+
+    .retry.show {
+      display: block;
+    }
+
+    .retry button {
+      margin-top: 12px;
+      padding: 12px 28px;
+      border: 0;
+      border-radius: 12px;
+      background: #D9B36C;
+      color: #24231E;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: inherit;
+    }
+
     @keyframes pulse-glow {
       from {
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
@@ -155,7 +174,7 @@
 </head>
 
 <body>
-  <!-- ── Cyberpunk Loading Screen ── -->
+  <!-- شاشة التحميل: تظهر قبل أي سكربت. -->
   <div id="loading-screen">
     <div class="hex-icon">
       <svg viewBox="0 0 24 24">
@@ -163,9 +182,13 @@
       </svg>
     </div>
     <div class="loading-title">فزعة</div>
-    <div class="loading-subtitle">جاري تحميل محرك السداسيات...</div>
+    <div class="loading-subtitle">جارٍ التحميل...</div>
     <div class="progress-container">
       <div class="progress-bar"></div>
+    </div>
+    <div class="retry" id="loading-retry">
+      <div id="loading-retry-text">الاتصال بطيء...</div>
+      <button type="button" onclick="location.reload()">إعادة المحاولة</button>
     </div>
   </div>
 

@@ -23,7 +23,6 @@ class InboxScreen extends StatelessWidget {
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              fontFamily: 'Cairo',
             ),
           ),
           centerTitle: true,
@@ -47,7 +46,7 @@ class InboxScreen extends StatelessWidget {
             indicatorColor: AppTheme.accent,
             labelColor: AppTheme.accent,
             unselectedLabelColor: Colors.white54,
-            labelStyle: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+            labelStyle: TextStyle(fontWeight: FontWeight.bold),
             isScrollable: true,
             tabAlignment: TabAlignment.center,
             tabs: [
@@ -88,7 +87,7 @@ class InboxScreen extends StatelessWidget {
             SizedBox(height: 16),
             Text(
               'لا توجد رسائل حالياً',
-              style: TextStyle(color: Colors.white54, fontSize: 18, fontFamily: 'Cairo'),
+              style: TextStyle(color: Colors.white54, fontSize: 18),
             ),
           ],
         ),
@@ -136,7 +135,6 @@ class InboxScreen extends StatelessWidget {
               style: TextStyle(
                 color: message.isRead ? Colors.white70 : Colors.white,
                 fontWeight: message.isRead ? FontWeight.normal : FontWeight.bold,
-                fontFamily: 'Cairo',
               ),
             ),
             subtitle: Text(
@@ -159,7 +157,6 @@ class InboxScreen extends StatelessWidget {
                       color: Colors.white,
                       fontSize: 16,
                       height: 1.5,
-                      fontFamily: 'Cairo',
                     ),
                   ),
                 ),
@@ -177,12 +174,12 @@ class InboxScreen extends StatelessWidget {
       builder: (BuildContext ctx) {
         return AlertDialog(
           backgroundColor: AppTheme.surfaceDark,
-          title: const Text('تأكيد الحذف', style: TextStyle(color: AppTheme.danger, fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-          content: const Text('هل أنت متأكد من مسح جميع الرسائل من صندوق الوارد؟', style: TextStyle(color: Colors.white, fontFamily: 'Cairo')),
+          title: const Text('تأكيد الحذف', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.bold)),
+          content: const Text('هل أنت متأكد من مسح جميع الرسائل من صندوق الوارد؟', style: TextStyle(color: Colors.white)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.white54, fontFamily: 'Cairo')),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
@@ -190,7 +187,7 @@ class InboxScreen extends StatelessWidget {
                 context.read<InboxService>().deleteAllMessages();
                 Navigator.of(ctx).pop();
               },
-              child: const Text('حذف الكل', style: TextStyle(color: Colors.white, fontFamily: 'Cairo')),
+              child: const Text('حذف الكل', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
