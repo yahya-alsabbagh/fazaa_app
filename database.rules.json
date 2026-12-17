@@ -61,12 +61,12 @@
 
     "rooms": {
       "$room": {
-        ".read": "auth != null && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || $room.beginsWith('city_') || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
+        ".read": "auth != null && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.replace('clan_', '')).child(auth.uid).exists()) || $room.beginsWith('city_') || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
 
         "msgs": {
           ".indexOn": ["at"],
           "$msg": {
-            ".write": "auth != null && !data.exists() && newData.exists() && auth.token.phoneVerified === true && newData.parent().parent().parent().parent().child('rate').child(auth.uid).val() === now && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || ($room.beginsWith('city_') && $room.length <= 40) || ($room.beginsWith('dm_') && $room.contains(auth.uid) && $room.replace('dm_', '').replace(auth.uid, '').replace('_', '').length > 0 && !root.child('blocks').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() && root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'none' && (root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'clan' || (root.child('userClan').child(auth.uid).exists() && root.child('userClan').child(auth.uid).val() === root.child('userClan').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).val()))))",
+            ".write": "auth != null && !data.exists() && newData.exists() && auth.token.phoneVerified === true && newData.parent().parent().parent().parent().child('rate').child(auth.uid).val() === now && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.replace('clan_', '')).child(auth.uid).exists()) || ($room.beginsWith('city_') && $room.length <= 40) || ($room.beginsWith('dm_') && $room.contains(auth.uid) && $room.replace('dm_', '').replace(auth.uid, '').replace('_', '').length > 0 && !root.child('blocks').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() && root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'none' && (root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'clan' || (root.child('userClan').child(auth.uid).exists() && root.child('userClan').child(auth.uid).val() === root.child('userClan').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).val()))))",
             ".validate": "newData.hasChildren(['uid', 'kind', 'at']) && newData.child('uid').val() === auth.uid && newData.child('at').val() === now",
             "uid": { ".validate": true },
             "at": { ".validate": true },
@@ -79,7 +79,7 @@
 
         "typing": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
+            ".write": "auth != null && auth.uid === $uid && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.replace('clan_', '')).child(auth.uid).exists()) || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
             ".validate": "!newData.exists() || newData.val() === now"
           }
         },

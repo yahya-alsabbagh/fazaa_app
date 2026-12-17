@@ -380,7 +380,8 @@ class ChatService extends ChangeNotifier {
     final patch = <String, Object?>{
       'rooms/$room/msgs/$key': msg,
       'rate/$me': ServerValue.timestamp,
-      'rooms/$room/typing/$me': null,
+      // مجلس المدينة ما بيه "دا يكتب"، والقواعد ترفض أي كتابة على typing هناك.
+      if (!room.startsWith('city_')) 'rooms/$room/typing/$me': null,
     };
     if (room.startsWith('dm_')) {
       final other = room.substring(3).replaceFirst(me, '').replaceAll('_', '');

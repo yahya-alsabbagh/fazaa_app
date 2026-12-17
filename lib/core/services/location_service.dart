@@ -97,9 +97,18 @@ class LocationService extends ChangeNotifier {
   /// Returns the current [Position] with best accuracy.
   /// Always call [requestPermission] first.
   Future<Position> getCurrentPosition() async {
-    return Geolocator.getCurrentPosition(
+    final position = await Geolocator.getCurrentPosition(
       locationSettings: _locationSettings,
     );
+    _remember(position);
+    return position;
+  }
+
+  /// يحفظ آخر موقع وصل من أي طلب (لحظي أو تيار)، حتى تقرأه الخدمات الثانية
+  /// (الدردشة وورقة حقل الموارد) بلا ما تفتح تيار موقع خاص بيها.
+  void _remember(Position position) {
+    _lastPosition = position;
+    notifyListeners();
   }
 
   // ── Continuous Stream ─────────────────────────────────────
@@ -107,7 +116,10 @@ class LocationService extends ChangeNotifier {
   /// Broadcast stream of real-time [Position] updates.
   Stream<Position> get positionStream =>
       Geolocator.getPositionStream(locationSettings: _locationSettings)
-          .handleError((Object error) {
+          .map((position) {
+        _remember(position);
+        return position;
+      }).handleError((Object error) {
         debugPrint('[LocationService] Stream error: $error');
       });
 
@@ -117,11 +129,7 @@ class LocationService extends ChangeNotifier {
     await requestPermission();
 
     _positionSubscription = positionStream.listen(
-      (position) {
-        _lastPosition = position;
-        _isTracking = true;
-        notifyListeners();
-      },
+      (_) => _isTracking = true,
       onError: (Object error) {
         debugPrint('[LocationService] Tracking error: $error');
       },

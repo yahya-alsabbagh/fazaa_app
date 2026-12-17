@@ -466,7 +466,8 @@ class _PrivacySheet extends StatelessWidget {
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: !chat.hideOnline,
-              activeThumbColor: AppTheme.accent,
+              activeThumbColor: AppTheme.goldLight,
+              activeTrackColor: AppTheme.success,
               title: const Text('أظهرني متصل'),
               subtitle: const Text('إذا طفيتها، محد يشوفك متصل ولا تطلع بقائمة القريبين.',
                   style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
@@ -480,8 +481,8 @@ class _PrivacySheet extends StatelessWidget {
               for (final p in DmPolicy.values) ...[
                 Expanded(
                   child: p == chat.dmPolicy
-                      ? ElevatedButton(onPressed: () {}, child: Text(dmPolicyLabel(p)))
-                      : OutlinedButton(onPressed: () => chat.setDmPolicy(p), child: Text(dmPolicyLabel(p))),
+                      ? ElevatedButton(onPressed: () {}, style: _policyPad, child: _PolicyLabel(p))
+                      : OutlinedButton(onPressed: () => chat.setDmPolicy(p), style: _policyPad, child: _PolicyLabel(p)),
                 ),
                 if (p != DmPolicy.values.last) const SizedBox(width: 8),
               ],
@@ -513,4 +514,16 @@ class _PrivacySheet extends StatelessWidget {
       ),
     );
   }
+}
+
+final _policyPad = ButtonStyle(padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 6, vertical: 12)));
+
+/// عنوان زر سياسة الخاص بسطر واحد يصغر إذا ضاق الزر.
+class _PolicyLabel extends StatelessWidget {
+  final DmPolicy policy;
+  const _PolicyLabel(this.policy);
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(dmPolicyLabel(policy), maxLines: 1, softWrap: false));
 }
