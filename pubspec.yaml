@@ -55,6 +55,10 @@ flutter:
     - assets/images/base/
     - assets/images/rss/
     - assets/images/types/
+    - assets/images/towers/
+    - assets/images/units/
+    - assets/images/buildings/
+    - assets/images/ui/
     # خطوط Cairo وChanga مضمّنة: google_fonts يأخذها من هنا بدل تنزيلها وقت الفتح.
     - assets/google_fonts/
 

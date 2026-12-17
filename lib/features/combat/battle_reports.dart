@@ -34,23 +34,25 @@ class BattleReportsList extends StatelessWidget {
       itemBuilder: (context, i) {
         final r = reports[i];
         final color = !r.isBattle ? AppTheme.textMuted : (r.won ? AppTheme.success : AppTheme.danger);
-        return Material(
-          color: AppTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => openBattleReport(context, r),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: r.seen ? AppTheme.border : color, width: r.seen ? 1 : 1.5),
-              ),
+        return GestureDetector(
+          onTap: () => openBattleReport(context, r),
+          child: GamePanel(
+              rim: r.seen ? null : color,
               child: Row(
                 children: [
-                  Icon(
-                    !r.isBattle ? Icons.undo : (r.side == 'attacker' ? Icons.flag : Icons.shield),
-                    color: color,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.35),
+                      border: Border.all(color: color.withValues(alpha: 0.8), width: 1.5),
+                    ),
+                    child: Icon(
+                      !r.isBattle ? Icons.undo : (r.side == 'attacker' ? Icons.flag : Icons.shield),
+                      color: color,
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -58,9 +60,10 @@ class BattleReportsList extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(r.title,
-                            style: TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontWeight: r.seen ? FontWeight.normal : FontWeight.bold)),
+                            style: AppTheme.heading(
+                                fontSize: 14.5,
+                                fontWeight: r.seen ? FontWeight.w500 : FontWeight.w700,
+                                color: AppTheme.textPrimary)),
                         const SizedBox(height: 2),
                         Text(_ago(r.at), style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
                       ],
@@ -74,7 +77,6 @@ class BattleReportsList extends StatelessWidget {
                     ),
                 ],
               ),
-            ),
           ),
         );
       },
@@ -109,7 +111,6 @@ class BattleReportSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final config = context.watch<ResourceService>().config;
     final r = report;
-    final color = !r.isBattle ? AppTheme.textMuted : (r.won ? AppTheme.success : AppTheme.danger);
     String unitName(String id) => config?.units[id]?.displayName ?? id;
     String towerName(String id) =>
         config?.towers.where((t) => t.id == id).map((t) => t.displayName).firstOrNull ?? id;
@@ -120,11 +121,12 @@ class BattleReportSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              !r.isBattle ? 'رجع الجيش' : (r.won ? 'انتصار' : 'هزيمة'),
-              textAlign: TextAlign.center,
-              style: AppTheme.heading(fontSize: 26, color: color),
+            _ResultBanner(
+              text: !r.isBattle ? 'رجع الجيش' : (r.won ? 'انتصار' : 'هزيمة'),
+              color: !r.isBattle ? AppTheme.steel : (r.won ? AppTheme.successFill : AppTheme.dangerFill),
+              icon: !r.isBattle ? Icons.undo : (r.won ? Icons.emoji_events : Icons.heart_broken),
             ),
+            const SizedBox(height: 8),
             const SizedBox(height: 4),
             Text(r.title, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textPrimary)),
             const SizedBox(height: 4),
@@ -164,8 +166,8 @@ class BattleReportSheet extends StatelessWidget {
                         children: [
                           for (final t in r.towers)
                             Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(towerIcon(t.type), size: 16, color: t.fell ? AppTheme.danger : AppTheme.success),
-                              const SizedBox(width: 4),
+                              towerPortrait(t.type, size: 34),
+                              const SizedBox(width: 5),
                               Text('${towerName(t.type)} ت${t.tech} ${t.fell ? '• سكت' : '• صمد'}',
                                   style: const TextStyle(color: AppTheme.textPrimary, fontSize: 12)),
                             ]),
@@ -225,7 +227,8 @@ class BattleReportSheet extends StatelessWidget {
             Text(emptyText, style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
           if (units.isNotEmpty)
             Table(
-              columnWidths: const {0: FlexColumnWidth(2.2)},
+              columnWidths: const {0: FlexColumnWidth(2.6)},
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               children: [
                 const TableRow(children: [
                   _Cell('الوحدة', muted: true),
@@ -234,8 +237,15 @@ class BattleReportSheet extends StatelessWidget {
                   _Cell('نجا', muted: true),
                 ]),
                 for (final e in units.entries)
-                  TableRow(children: [
-                    _Cell(unitName(e.key)),
+                  TableRow(decoration: null, children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(children: [
+                        unitPortrait(e.key, size: 30),
+                        const SizedBox(width: 6),
+                        Expanded(child: _Cell(unitName(e.key))),
+                      ]),
+                    ),
                     _Cell('${e.value.sent}'),
                     _Cell('${e.value.lost}', color: e.value.lost > 0 ? AppTheme.danger : null),
                     _Cell('${e.value.survived}', color: AppTheme.success),
@@ -268,3 +278,42 @@ class _Cell extends StatelessWidget {
       );
 }
 
+
+/// شريط النتيجة أعلى التقرير: لوح ملوّن بحد داكن وعنوان كبير بظل.
+class _ResultBanner extends StatelessWidget {
+  final String text;
+  final Color color;
+  final IconData icon;
+  const _ResultBanner({required this.text, required this.color, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.frameDark, width: 2),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(color, Colors.white, 0.25)!, color, Color.lerp(color, Colors.black, 0.35)!],
+        ),
+        boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 8, offset: Offset(0, 3))],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: AppTheme.goldLight, size: 30),
+          const SizedBox(width: 10),
+          Text(
+            text,
+            style: AppTheme.heading(fontSize: 28, color: Colors.white).copyWith(
+              height: 1.2,
+              shadows: const [Shadow(color: Colors.black, blurRadius: 6, offset: Offset(0, 2))],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

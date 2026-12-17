@@ -34,26 +34,33 @@ class GuestBanner extends StatelessWidget {
           onTap: () => showGuestRegistration(context),
           borderRadius: BorderRadius.circular(10),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
             decoration: BoxDecoration(
-              color: AppTheme.surfaceDark.withValues(alpha: 0.85),
+              color: AppTheme.frameDark.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.warning.withValues(alpha: 0.6)),
+              border: Border.all(color: AppTheme.warning.withValues(alpha: 0.55)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.person_outline, color: AppTheme.warning, size: 18),
-                SizedBox(width: 8),
-                Expanded(
+                const Icon(Icons.person_outline, color: AppTheme.warning, size: 17),
+                const SizedBox(width: 6),
+                const Expanded(
                   child: Text(
-                    'تلعب كضيف — سجّل برقمك حتى تفتح العشائر وكامل اللعبة',
-                    style: TextStyle(color: Colors.white, fontSize: 12.5),
+                    'تلعب كضيف: سجّل برقمك لتفتح العشائر وكامل اللعبة',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppTheme.textPrimary, fontSize: 12),
                   ),
                 ),
-                SizedBox(width: 8),
-                Text(
-                  'تسجيل',
-                  style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.bold, fontSize: 12.5),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppTheme.warning,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: AppTheme.frameDark),
+                  ),
+                  child: Text('تسجيل', style: AppTheme.heading(fontSize: 12.5, color: AppTheme.frameDark)),
                 ),
               ],
             ),

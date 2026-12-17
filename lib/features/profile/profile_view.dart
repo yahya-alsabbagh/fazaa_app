@@ -11,6 +11,7 @@ import '../../core/services/clan_service.dart';
 import '../../core/services/player_base_service.dart';
 import '../../core/services/resource_service.dart';
 import 'settings_screen.dart';
+import '../base/base_ui.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -542,113 +543,96 @@ class _StatusCardState extends State<StatusCard> {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: _showProfileSheet,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.accent, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.shadow,
-              blurRadius: 16,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // Avatar
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.danger, width: 2),
-                color: AppTheme.surfaceDark,
-                image: _profileImageBytes != null
-                    ? DecorationImage(
-                        image: MemoryImage(_profileImageBytes!),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-              ),
-              child: _profileImageBytes == null
-                  ? const Icon(Icons.person, color: AppTheme.danger, size: 24)
-                  : null,
-            ),
-            const SizedBox(width: 12),
-
-            // Player info
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _currentName,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                color: AppTheme.accent,
-                              ),
+    final clan = context.watch<ClanService>();
+    final hqLevel = context.watch<PlayerBaseService>().hqLevel;
+    // شريط اللاعب أعلى الخريطة: الصورة ومستوى مركز القيادة، والاسم، والموارد.
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: GestureDetector(
+        onTap: _showProfileSheet,
+        child: GamePanel(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          opacity: 0.94,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 50,
+                height: 54,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [AppTheme.goldLight, AppTheme.goldDeep],
                         ),
-                        Row(
-                          children: [
-                            Text(
-                              'الأراضي المحتلة: 0',
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: Colors.white70,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.map, size: 14, color: AppTheme.accent),
-                          ],
+                        boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 4, offset: Offset(0, 2))],
+                      ),
+                      padding: const EdgeInsets.all(2.5),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppTheme.portraitEdge,
+                          image: _profileImageBytes != null
+                              ? DecorationImage(image: MemoryImage(_profileImageBytes!), fit: BoxFit.cover)
+                              : null,
                         ),
-                      ],
+                        child: _profileImageBytes == null
+                            ? const GameEmblem(icon: Icons.person, size: 30)
+                            : null,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: widget.powerLevel / 100,
-                            backgroundColor: AppTheme.surfaceDark,
-                            color: widget.powerLevel > 50
-                                ? AppTheme.accent
-                                : AppTheme.danger,
-                            minHeight: 6,
+                    Positioned(bottom: -2, left: 0, right: 0, child: Center(child: LevelBadge(hqLevel, fontSize: 11))),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _currentName,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.heading(fontSize: 16, color: AppTheme.goldLight).copyWith(
+                              height: 1.2,
+                              shadows: const [Shadow(color: Colors.black, blurRadius: 3, offset: Offset(0, 1))],
+                            ),
                           ),
                         ),
+                        const GemIcon(size: 17),
+                        const SizedBox(width: 3),
+                        Text('${clan.gems}',
+                            style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Row(
+                        children: [
+                          for (final r in const ['iron', 'oil', 'electronicScrap', 'gold']) ...[
+                            ResourceAmount(resource: r, amount: balanceOf(clan, r), iconSize: 18),
+                            const SizedBox(width: 4),
+                          ],
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${widget.powerLevel}%',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-
-            // Signal icon
-            const SizedBox(width: 8),
-            Icon(
-              Icons.signal_cellular_alt,
-              color: AppTheme.accent.withValues(alpha: 0.8),
-              size: 20,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -129,7 +129,7 @@ class _TowerSheetState extends State<TowerSheet> {
 
     return GameSheetFrame(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       ),
     );
@@ -138,22 +138,15 @@ class _TowerSheetState extends State<TowerSheet> {
   Widget _header(int? slot, PlayerBaseService base, GameConfigModel config) {
     final title = slot == null ? 'تقنية الأبراج' : 'موقع برج ${slot + 1}';
     final foundryLevel = base.buildingLevel(kFoundryId);
-    return Row(
-      children: [
-        Icon(slot == null ? Icons.shield : Icons.cell_tower, color: AppTheme.accent, size: 30),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(color: AppTheme.accent, fontWeight: FontWeight.bold)),
-        ),
-        Text(
-          foundryLevel > 0 ? 'المسبك $foundryLevel · ${unlockedTowerSlots(config, base)}/12 موقع' : 'المسبك غير مبني',
-          style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
-        ),
-      ],
+    final tower = slot == null ? null : base.towerAt(slot);
+    return SheetTitle(
+      leading: tower != null
+          ? towerPortrait(tower.type, size: 54)
+          : buildingPortrait('defenseFoundry', level: foundryLevel, size: 54),
+      title: title,
+      subtitle: foundryLevel > 0
+          ? 'المسبك مستوى $foundryLevel · ${unlockedTowerSlots(config, base)} من 12 موقع مفتوح'
+          : 'المسبك غير مبني',
     );
   }
 
@@ -181,21 +174,16 @@ class _TowerSheetState extends State<TowerSheet> {
     String n(double v) => v >= 100 ? v.round().toString() : v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
     final next = level + 1;
     final hasNext = showNext && next <= tech.maxLevel;
-    Widget stat(String label, double now, double later) => Text.rich(TextSpan(children: [
-          TextSpan(text: '$label ', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
-          TextSpan(
-              text: n(now), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-          if (hasNext && later != now)
-            TextSpan(text: ' ← ${n(later)}', style: const TextStyle(color: AppTheme.success, fontSize: 12)),
-        ]));
+    Widget stat(GameStat kind, double now, double later) =>
+        StatPill(kind, n(now), next: hasNext && later != now ? n(later) : null);
     return Wrap(
-      spacing: 12,
-      runSpacing: 4,
+      spacing: 6,
+      runSpacing: 6,
       children: [
-        stat('الضرر/ث', tech.dpsAt(def, level), tech.dpsAt(def, next)),
-        stat('الدفاع', tech.defenseAt(def, level), tech.defenseAt(def, next)),
-        stat('الصحة', tech.healthAt(def, level), tech.healthAt(def, next)),
-        stat('المدى', def.range.toDouble(), def.range.toDouble()),
+        stat(GameStat.dps, tech.dpsAt(def, level), tech.dpsAt(def, next)),
+        stat(GameStat.defense, tech.defenseAt(def, level), tech.defenseAt(def, next)),
+        stat(GameStat.health, tech.healthAt(def, level), tech.healthAt(def, next)),
+        stat(GameStat.range, def.range.toDouble(), def.range.toDouble()),
       ],
     );
   }
@@ -203,31 +191,24 @@ class _TowerSheetState extends State<TowerSheet> {
   Widget _title(TowerDef def, {int? techLevel}) {
     return Row(
       children: [
-        Icon(towerIcon(def.icon), color: AppTheme.accent, size: 28),
-        const SizedBox(width: 10),
+        towerPortrait(def.id, size: 70, level: techLevel, locked: !def.enabled),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(def.displayName,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                  style: AppTheme.heading(fontSize: 17, color: AppTheme.textPrimary).copyWith(height: 1.3)),
               Text(
                 [if (def.damageType.isNotEmpty) def.damageType, if (def.role.isNotEmpty) def.role].join(' · '),
                 style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
               ),
+              if (techLevel != null)
+                Text('تقنية مستوى $techLevel',
+                    style: AppTheme.heading(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.accent)),
             ],
           ),
         ),
-        if (techLevel != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppTheme.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text('تقنية $techLevel',
-                style: const TextStyle(color: AppTheme.accent, fontSize: 12, fontWeight: FontWeight.bold)),
-          ),
       ],
     );
   }
@@ -374,10 +355,6 @@ class _TowerSheetState extends State<TowerSheet> {
                     () => context.read<PlayerBaseService>().startTowerTech(def.id, expected: spec.duration),
                     'بدأ تطوير ${def.displayName} لمستوى $next!',
                   ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.accent,
-            side: const BorderSide(color: AppTheme.accent),
-          ),
           child: _busyId == id
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : Text(reason ?? 'طوّر التقنية لمستوى $next'),

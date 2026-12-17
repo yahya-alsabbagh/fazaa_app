@@ -12,6 +12,7 @@ import 'firebase_options.dart';
 import 'core/constants/app_strings.dart';
 import 'core/services/location_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/game_art.dart';
 import 'core/services/clan_service.dart';
 import 'core/services/player_base_service.dart';
 import 'core/services/resource_service.dart';
@@ -52,6 +53,8 @@ Future<void> main() async {
     GoogleFonts.changa(fontWeight: FontWeight.w600),
     GoogleFonts.changa(fontWeight: FontWeight.w700),
   ]).timeout(const Duration(seconds: 4), onTimeout: () => const []).catchError((_) => const []);
+  // فهرس الرسومات: أي صورة تُضاف لمجلدها تظهر بلا تعديل كود.
+  final artReady = GameArt.load();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     
@@ -103,6 +106,7 @@ Future<void> main() async {
   }
 
   await fontsReady;
+  await artReady;
 
   // دوال اللعب تبقى شغالة وقت ما اللعبة مفتوحة، فالضغطات ما تنتظر تشغيلها.
   FunctionsWarmer().start();
