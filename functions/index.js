@@ -10,7 +10,7 @@ Object.assign(exports, require("./auth"));
 // حذف وثيقة اللاعب (users/{uid}) يحذف كل بياناته التابعة، أياً كانت الأداة
 // التي حذفته (اللعبة أو لوحة التحكم): أقاليمه القديمة، وقاعدته، وجيشه،
 // وعرباته، ومسيراته، والمجموعات الفرعية تحت وثيقته (تقارير المعارك، والعدّادات،
-// والرسائل). يعمل بصلاحيات السيرفر فلا تقيّده قواعد الأمان.
+// والرسائل)، وبياناته بالدردشة. يعمل بصلاحيات السيرفر فلا تقيّده قواعد الأمان.
 exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => {
     const uid = params.uid;
     const db = admin.firestore();
@@ -27,10 +27,16 @@ exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => 
       db.collection("playerBases").doc(uid).delete(),
       db.collection("armies").doc(uid).delete(),
       db.recursiveDelete(db.collection("users").doc(uid)),
+      require("./chat").deleteChatUser(uid),
     ]);
-    console.log(`[cleanupOrphanedTerritories] ${uid}: ${territories} territories, ${convoys} convoys, ${marches} marches, base, army and subcollections deleted`);
+    console.log(`[cleanupOrphanedTerritories] ${uid}: ${territories} territories, ${convoys} convoys, ${marches} marches, base, army, subcollections and chat data deleted`);
     return null;
   });
+
+// الدردشة: نسخ أعضاء العشائر للقاعدة الحية، ومسح الرسائل القديمة. راجع chat.js
+const chat = require("./chat");
+exports.syncClanChatMembers = chat.syncClanChatMembers;
+exports.pruneChat = chat.pruneChat;
 
 // Layer B — نظام الموارد العادية (المرحلة 1: عرض + عربة). راجع resources.js
 Object.assign(exports, require("./resources"));

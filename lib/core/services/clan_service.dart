@@ -5,7 +5,7 @@ import '../models/game_rules.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 
-class ClanService extends ChangeNotifier with WidgetsBindingObserver {
+class ClanService extends ChangeNotifier {
 
   Color _clanColor = AppTheme.danger;
   String _clanName = '';
@@ -51,21 +51,16 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _energyTimer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> init() async {
-    WidgetsBinding.instance.addObserver(this);
-    
     // 1. Listen to Auth State
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       if (user != null) {
         _listenToUserDoc(user.uid);
         _startEnergyTimer();
-        _setOnlineStatus(true, uid: user.uid);
       } else {
-        _setOnlineStatus(false);
         _resetLocalState();
         _energyTimer?.cancel();
         notifyListeners();
@@ -76,27 +71,6 @@ class ClanService extends ChangeNotifier with WidgetsBindingObserver {
 
     _isInit = true;
     notifyListeners();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_currentUid == null) return;
-    
-    if (state == AppLifecycleState.resumed) {
-      _setOnlineStatus(true);
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached || state == AppLifecycleState.inactive) {
-      _setOnlineStatus(false);
-    }
-  }
-
-  void _setOnlineStatus(bool isOnline, {String? uid}) {
-    final targetUid = uid ?? _currentUid;
-    if (targetUid == null) return;
-    
-    FirebaseFirestore.instance.collection('users').doc(targetUid).set({
-      'isOnline': isOnline,
-      'lastSeen': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true)).catchError((e) => debugPrint('[ClanService] Error setting online status: $e'));
   }
 
   void _startEnergyTimer() {

@@ -26,8 +26,9 @@ abstract class H3ServiceBase {
   /// Factory constructor — dispatches to the correct platform implementation.
   factory H3ServiceBase() => platform.createH3Service();
 
-  /// Converts GPS coordinates to an H3 cell index.
-  BigInt getH3Index(LatLng location);
+  /// Converts GPS coordinates to an H3 cell index, at [resolution] when
+  /// given (default [H3ServiceBase.resolution]).
+  BigInt getH3Index(LatLng location, {int? resolution});
 
   /// Returns the polygon boundary (vertices) for a given H3 cell.
   List<LatLng> getHexagonBoundary(BigInt h3Index);

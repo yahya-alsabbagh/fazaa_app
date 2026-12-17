@@ -1,0 +1,135 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "!newData.exists() || newData.val() === now"
+      }
+    },
+
+    "zones": {
+      "$cell": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "$cell.length === 15 && (!newData.exists() || newData.val() === now)"
+        }
+      }
+    },
+
+    "settings": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "hideOnline": { ".validate": "newData.isBoolean()" },
+        "dm": { ".validate": "newData.val() === 'all' || newData.val() === 'clan' || newData.val() === 'none'" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "blocks": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": {
+          ".write": "auth != null && auth.uid === $uid && $other !== $uid",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+
+    "clanMembers": {
+      "$clanId": {
+        ".read": "auth != null && data.child(auth.uid).exists()"
+      }
+    },
+    "userClan": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "rate": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.val() === now && (!data.exists() || data.val() <= now - 1000)"
+      }
+    },
+
+    "rooms": {
+      "$room": {
+        ".read": "auth != null && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || $room.beginsWith('city_') || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
+
+        "msgs": {
+          ".indexOn": ["at"],
+          "$msg": {
+            ".write": "auth != null && !data.exists() && newData.exists() && auth.token.phoneVerified === true && newData.parent().parent().parent().parent().child('rate').child(auth.uid).val() === now && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || ($room.beginsWith('city_') && $room.length <= 40) || ($room.beginsWith('dm_') && $room.contains(auth.uid) && $room.replace('dm_', '').replace(auth.uid, '').replace('_', '').length > 0 && !root.child('blocks').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() && root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'none' && (root.child('settings').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).child('dm').val() !== 'clan' || (root.child('userClan').child(auth.uid).exists() && root.child('userClan').child(auth.uid).val() === root.child('userClan').child($room.replace('dm_', '').replace(auth.uid, '').replace('_', '')).val()))))",
+            ".validate": "newData.hasChildren(['uid', 'kind', 'at']) && newData.child('uid').val() === auth.uid && newData.child('at').val() === now",
+            "uid": { ".validate": true },
+            "at": { ".validate": true },
+            "kind": { ".validate": "newData.val() === 'text' || newData.val() === 'sticker' || newData.val() === 'report'" },
+            "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500" },
+            "ref": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "typing": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (($room.beginsWith('clan_') && root.child('clanMembers').child($room.substring(5)).child(auth.uid).exists()) || ($room.beginsWith('dm_') && $room.contains(auth.uid)))",
+            ".validate": "!newData.exists() || newData.val() === now"
+          }
+        },
+
+        "seen": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && $room.beginsWith('dm_') && $room.contains(auth.uid)",
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          }
+        }
+      }
+    },
+
+    "dms": {
+      "$owner": {
+        ".read": "auth != null && auth.uid === $owner",
+        "$other": {
+          ".write": "auth != null && (auth.uid === $owner || (auth.uid === $other && newData.exists() && newData.child('from').val() === auth.uid && auth.token.phoneVerified === true && !root.child('blocks').child($owner).child(auth.uid).exists()))",
+          ".validate": "newData.hasChildren(['at', 'from'])",
+          "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+          "from": { ".validate": "newData.val() === $owner || newData.val() === $other" },
+          "last": { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "read": { ".validate": "auth.uid === $owner && newData.isNumber() && newData.val() <= now" },
+          "$x": { ".validate": false }
+        }
+      }
+    },
+
+    "reads": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$room": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        }
+      }
+    },
+
+    "reports": {
+      "$report": {
+        ".write": "auth != null && !data.exists() && newData.child('by').val() === auth.uid",
+        ".validate": "newData.hasChildren(['by', 'target', 'room', 'at']) && newData.child('at').val() === now",
+        "by": { ".validate": true },
+        "at": { ".validate": true },
+        "target": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "room": { ".validate": "newData.isString() && newData.val().length <= 80" },
+        "msg": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

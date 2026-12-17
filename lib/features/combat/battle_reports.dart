@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/models/chat_models.dart';
 import '../../core/models/combat.dart';
+import '../../core/services/account_service.dart';
+import '../../core/services/chat_service.dart';
 import '../../core/services/combat_service.dart';
 import '../../core/services/resource_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -190,6 +193,7 @@ class BattleReportSheet extends StatelessWidget {
                 _line(Icons.shield, AppTheme.accent,
                     'المدافع ماخذ درع حتى ${_until(r.shieldUntil!)} حتى يرتاح.'),
             ],
+            if (r.isBattle) _ShareToClan(report: r),
           ],
         ),
       ),
@@ -253,6 +257,45 @@ class BattleReportSheet extends StatelessWidget {
               ],
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// يشارك خلاصة المعركة بدردشة العشيرة (رسالة نوع "تقرير").
+class _ShareToClan extends StatelessWidget {
+  final BattleReport report;
+  const _ShareToClan({required this.report});
+
+  String _summary() {
+    final r = report;
+    final enemy = r.side == 'attacker' ? r.defenderName : r.attackerName;
+    final mine = r.side == 'attacker' ? r.attackerUnits : r.defenderUnits;
+    final theirs = r.side == 'attacker' ? r.defenderUnits : r.attackerUnits;
+    final lost = mine.values.fold<int>(0, (a, u) => a + u.lost);
+    final killed = theirs.values.fold<int>(0, (a, u) => a + u.lost);
+    final verb = r.side == 'attacker'
+        ? (r.won ? 'هجمت على $enemy وانتصرت' : 'هجمت على $enemy وانكسرت')
+        : (r.won ? 'صدّيت هجوم $enemy' : '$enemy هجم عليّ وغلبني');
+    return '$verb. سقط منهم $killed ومنّا $lost.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = context.select<ChatService, String?>((c) => c.clanRoom);
+    final guest = context.select<AccountService, bool>((a) => a.isGuest);
+    if (room == null || guest) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          final err = await context.read<ChatService>().send(room, kind: ChatKind.report, text: _summary(), ref: report.id);
+          messenger.showSnackBar(SnackBar(content: Text(err ?? 'انشارك بدردشة العشيرة')));
+        },
+        icon: const Icon(Icons.forum),
+        label: const Text('شارك بدردشة العشيرة'),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
       ),
     );
   }

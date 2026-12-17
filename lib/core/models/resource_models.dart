@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'chat_models.dart';
 import 'combat.dart';
 import 'game_rules.dart';
 
@@ -238,6 +239,9 @@ class GameConfigModel {
   /// إعدادات القتال (null لو ناقصة بالإعدادات).
   final BattleConfig? battle;
 
+  /// إعدادات الدردشة (null لو ناقصة بالإعدادات).
+  final ChatConfig? chat;
+
   String resourceName(String resource) => resourceDisplayName[resource] ?? resource;
 
   const GameConfigModel({
@@ -265,6 +269,7 @@ class GameConfigModel {
     this.towers = const [],
     this.towerTech,
     this.battle,
+    this.chat,
   });
 
   factory GameConfigModel.fromMap(Map<String, dynamic> data) {
@@ -307,6 +312,7 @@ class GameConfigModel {
       towers: TowerDef.listFromConfig(data),
       towerTech: TowerTechConfig.fromConfig(data),
       battle: BattleConfig.fromConfig(data),
+      chat: ChatConfig.fromConfig(data),
     );
   }
 }

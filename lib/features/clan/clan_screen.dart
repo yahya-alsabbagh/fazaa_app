@@ -6,6 +6,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/services/clan_service.dart';
 import '../../core/services/account_service.dart';
 import '../../shared_widgets/guest_banner.dart';
+import '../../shared_widgets/game_widgets.dart';
+import '../../core/services/chat_service.dart';
+import '../chat/chat_screen.dart';
+import '../chat/player_sheet.dart';
 
 class ClanScreen extends StatefulWidget {
   const ClanScreen({super.key});
@@ -18,16 +22,6 @@ class _ClanScreenState extends State<ClanScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _glowAnimation;
-
-  // Primary Player Mock Data for Active Clan
-  final List<Map<String, dynamic>> _clanMembers = [
-    {
-      'name': 'الزعيم', // Will be overridden in build()
-      'role': 'Leader',
-      'isOnline': true,
-      'territories': 0,
-    },
-  ];
 
   @override
   void initState() {
@@ -51,11 +45,6 @@ class _ClanScreenState extends State<ClanScreen>
   @override
   Widget build(BuildContext context) {
     final clanService = context.watch<ClanService>();
-    
-    // Dynamically update the mock member name to the real player's name
-    if (_clanMembers.isNotEmpty) {
-      _clanMembers[0]['name'] = clanService.playerName;
-    }
 
     if (clanService.hasClan) {
       return _buildActiveClanView(context, clanService);
@@ -196,14 +185,15 @@ class _ClanScreenState extends State<ClanScreen>
               ),
               const SizedBox(height: 32),
 
-              // ── Invite Action Button ──
+              // ── دردشة العشيرة ──
               AnimatedBuilder(
                 animation: _glowAnimation,
                 builder: (context, child) {
                   return GestureDetector(
-                    onTap: () {
-                      // Handle invite logic
-                    },
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ChatHubScreen()),
+                    ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       decoration: BoxDecoration(
@@ -224,10 +214,10 @@ class _ClanScreenState extends State<ClanScreen>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.person_add, color: clanColor),
+                          Icon(Icons.forum, color: clanColor),
                           const SizedBox(width: 12),
                           Text(
-                            'دعوة ضلع جديد',
+                            'دردشة العشيرة',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
@@ -255,15 +245,21 @@ class _ClanScreenState extends State<ClanScreen>
               ),
               const SizedBox(height: 16),
 
-              // ── The Roster ListView ──
+              // ── قائمة الضلوع: الأعضاء الحقيقيين من وثيقة العشيرة، و"متصل" من الدردشة ──
               Expanded(
-                child: ListView.separated(
-                  itemCount: _clanMembers.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 16),
-                  itemBuilder: (context, index) {
-                    final member = _clanMembers[index];
-                    return _buildMemberCard(member, clanColor);
+                child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance.collection('clans').doc(clanService.clanId).snapshots(),
+                  builder: (context, snap) {
+                    final data = snap.data?.data();
+                    final members = ((data?['memberIds'] as List?) ?? const []).whereType<String>().toList();
+                    final leader = data?['leaderId'] as String?;
+                    members.sort((a, b) => a == leader ? -1 : (b == leader ? 1 : 0));
+                    return ListView.separated(
+                      itemCount: members.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) =>
+                          _buildMemberCard(members[index], members[index] == leader, clanColor),
+                    );
                   },
                 ),
               ),
@@ -490,110 +486,62 @@ class _ClanScreenState extends State<ClanScreen>
     );
   }
 
-  Widget _buildMemberCard(Map<String, dynamic> member, Color clanColor) {
-    final bool isLeader = member['role'] == 'Leader';
-    final bool isOnline = member['isOnline'];
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(16),
-        border: Border(
-          left: BorderSide(color: clanColor, width: 4),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: clanColor, width: 1.5),
-              color: AppTheme.scaffoldBg,
-            ),
-            child: Icon(Icons.person, color: clanColor, size: 28),
-          ),
-          const SizedBox(width: 16),
-
-          // Details
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildMemberCard(String uid, bool isLeader, Color clanColor) {
+    final chat = context.read<ChatService>();
+    return GestureDetector(
+      onTap: () => showPlayerSheet(context, uid),
+      child: GamePanel(
+        rim: clanColor,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: FutureBuilder<ChatPlayer>(
+          future: chat.player(uid),
+          initialData: chat.cachedPlayer(uid),
+          builder: (context, snap) {
+            final p = snap.data;
+            return Row(
               children: [
-                Row(
-                  children: [
-                    Text(
-                      member['name'],
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                GamePortrait(image: null, fallbackIcon: Icons.person, size: 50, level: p?.level),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(p?.name ?? '...',
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.heading(fontSize: 17, color: AppTheme.goldLight)),
+                          ),
+                          if (isLeader) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.workspace_premium, color: AppTheme.gold, size: 18),
+                          ],
+                        ],
                       ),
-                    ),
-                    if (isLeader) ...[
-                      const SizedBox(width: 8),
-                      const Text('👑', style: TextStyle(fontSize: 16)),
-                    ]
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.circle,
-                      color: isOnline ? AppTheme.success : AppTheme.danger,
-                      size: 10,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isOnline ? 'متصل' : 'غير متصل',
-                      style: TextStyle(
-                        color: isOnline ? AppTheme.success : AppTheme.danger,
-                        fontSize: 12,
+                      const SizedBox(height: 4),
+                      StreamBuilder<bool>(
+                        stream: chat.isOnline(uid),
+                        builder: (context, s) {
+                          final online = s.data == true;
+                          final color = online ? AppTheme.success : AppTheme.textMuted;
+                          return Row(
+                            children: [
+                              Icon(Icons.circle, color: color, size: 9),
+                              const SizedBox(width: 6),
+                              Text(online ? 'متصل' : 'غير متصل', style: TextStyle(color: color, fontSize: 12)),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Territories
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Text(
-                'المناطق',
-                style: TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Text(
-                    '${member['territories']}',
-                    style: TextStyle(
-                      color: clanColor,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 4),
-                  Icon(Icons.location_on, color: clanColor, size: 16),
-                ],
-              ),
-            ],
-          ),
-        ],
+                ),
+                const Icon(Icons.chevron_left, color: AppTheme.textMuted),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

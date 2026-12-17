@@ -41,4 +41,19 @@ const onDeleted = (document, handler) =>
     .firestore.document(document)
     .onDelete((snapshot, context) => handler(context.params, snapshot));
 
-module.exports = { REGION, call, gameCall, httpRequest, onDeleted };
+/** يشتغل لما تنكتب وثيقة (إنشاء أو تعديل أو حذف): `handler(params, before, after)`. نفس منطقة [onDeleted]. */
+const onWritten = (document, handler) =>
+  functions
+    .region("us-central1")
+    .firestore.document(document)
+    .onWrite((change, context) => handler(context.params, change.before, change.after));
+
+/** مهمة مجدولة (`schedule` بصيغة cron بتوقيت بغداد): شغل خلفي بنفس منطقة [onDeleted]. */
+const scheduled = (schedule, handler) =>
+  functions
+    .region("us-central1")
+    .pubsub.schedule(schedule)
+    .timeZone("Asia/Baghdad")
+    .onRun(() => handler());
+
+module.exports = { REGION, call, gameCall, httpRequest, onDeleted, onWritten, scheduled };
