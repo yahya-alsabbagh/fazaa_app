@@ -21,6 +21,7 @@ import 'core/services/inbox_service.dart';
 import 'core/services/account_service.dart';
 import 'core/services/army_service.dart';
 import 'core/services/combat_service.dart';
+import 'core/services/chat_service.dart';
 import 'features/auth/login_screen.dart';
 import 'features/map/map_screen.dart';
 import 'core/utils/returning_player.dart';
@@ -142,6 +143,16 @@ Future<void> main() async {
         // غير كسول: الهجمات القادمة وتقارير المعارك تظهر على الخريطة أول ما تنفتح اللعبة.
         ChangeNotifierProvider<CombatService>(
           create: (_) => CombatService(),
+          lazy: false,
+        ),
+        // الدردشة والحضور: غير كسول حتى يبين اللاعب "متصل" أول ما تنفتح اللعبة.
+        ChangeNotifierProvider<ChatService>(
+          create: (ctx) => ChatService(
+            location: ctx.read<LocationService>(),
+            bases: ctx.read<PlayerBaseService>(),
+            resources: ctx.read<ResourceService>(),
+            clans: ctx.read<ClanService>(),
+          ),
           lazy: false,
         ),
       ],

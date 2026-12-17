@@ -21,11 +21,11 @@ H3ServiceBase createH3Service() => H3ServiceWeb();
 /// Web implementation using h3-js v4 via dart:js_interop.
 class H3ServiceWeb implements H3ServiceBase {
   @override
-  BigInt getH3Index(LatLng location) {
+  BigInt getH3Index(LatLng location, {int? resolution}) {
     final hexStr = _jsLatLngToCell(
       location.latitude.toJS,
       location.longitude.toJS,
-      H3ServiceBase.resolution.toJS,
+      (resolution ?? H3ServiceBase.resolution).toJS,
     ).toDart;
     return BigInt.parse(hexStr, radix: 16);
   }

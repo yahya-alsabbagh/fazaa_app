@@ -31,6 +31,8 @@ import '../../core/utils/resource_field_generator.dart';
 import '../../core/utils/smoothed_position.dart';
 import '../../core/utils/returning_player.dart';
 import '../clan/clan_screen.dart';
+import '../chat/chat_screen.dart';
+import '../../core/services/chat_service.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
 import '../base/base_view_screen.dart';
@@ -1478,6 +1480,23 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                     icon: Icons.storefront,
                     label: 'المتجر',
                     onTap: () {},
+                  ),
+                  Selector<ChatService, int>(
+                    selector: (_, c) => c.unreadTotal,
+                    builder: (context, unread, _) => _NavButton(
+                      icon: Icons.forum,
+                      label: 'الدردشة',
+                      showBadge: unread > 0,
+                      onTap: () {
+                        _isRoutePushed = true;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ChatHubScreen()),
+                        ).then((_) {
+                          if (mounted) setState(() => _isRoutePushed = false);
+                        });
+                      },
+                    ),
                   ),
                   _NavButton(
                     icon: Icons.shield,

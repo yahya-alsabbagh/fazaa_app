@@ -11,10 +11,10 @@ class H3ServiceNative implements H3ServiceBase {
   final H3 _h3 = const H3Factory().load();
 
   @override
-  BigInt getH3Index(LatLng location) {
+  BigInt getH3Index(LatLng location, {int? resolution}) {
     return _h3.geoToCell(
       GeoCoord(lat: location.latitude, lon: location.longitude),
-      H3ServiceBase.resolution,
+      resolution ?? H3ServiceBase.resolution,
     );
   }
 
