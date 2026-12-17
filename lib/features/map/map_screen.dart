@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import '../../core/theme/map_style.dart';
 import '../../core/utils/marker_generator.dart';
 import '../../core/utils/resource_field_generator.dart';
 import '../../core/utils/smoothed_position.dart';
+import '../../core/utils/returning_player.dart';
 import '../clan/clan_screen.dart';
 import '../profile/profile_view.dart';
 import '../../shared_widgets/guest_banner.dart';
@@ -191,7 +193,8 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   void initState() {
     super.initState();
 
-    // Player name is now handled dynamically by ClanService via context.watch
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) ReturningPlayer.remember(uid);
 
     _resolveInitialCamera();
     _loadBaseIcons();

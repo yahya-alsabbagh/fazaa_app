@@ -271,6 +271,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             return Text(
               cuneiform.split(' ')[index % cuneiform.split(' ').length],
               style: const TextStyle(
+                fontFamily: 'FazaaCuneiform',
                 color: AppTheme.accent,
                 fontSize: 24,
                 fontWeight: FontWeight.bold,

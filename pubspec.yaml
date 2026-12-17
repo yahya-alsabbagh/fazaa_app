@@ -55,3 +55,11 @@ flutter:
     - assets/images/base/
     - assets/images/rss/
     - assets/images/types/
+    # خطوط Cairo وChanga مضمّنة: google_fonts يأخذها من هنا بدل تنزيلها وقت الفتح.
+    - assets/google_fonts/
+
+  # زخرفة شاشة الدخول: نسخة مصغّرة من Noto Sans Cuneiform فيها الرموز الستة المستعملة فقط (7 كيلوبايت بدل 456).
+  fonts:
+    - family: FazaaCuneiform
+      fonts:
+        - asset: assets/google_fonts/NotoSansCuneiform-Subset.ttf
