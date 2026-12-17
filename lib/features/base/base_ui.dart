@@ -4,6 +4,11 @@ import '../../core/models/game_rules.dart';
 import '../../core/models/resource_models.dart';
 import '../../core/services/clan_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/game_art.dart';
+import '../../shared_widgets/game_widgets.dart';
+
+export '../../core/theme/game_art.dart';
+export '../../shared_widgets/game_widgets.dart';
 
 /// قطع واجهة مشتركة بين شاشة "قاعدتي" وشاشة الثكنة.
 
@@ -64,14 +69,6 @@ bool trialWouldStart(int activeConstructions, GameConfigModel config, ClanServic
     !clan.builders.trialUsed &&
     activeConstructions == config.buildQueueSlots;
 
-/// صورة المورد لو عنده رسمة (الموارد الخام)، وإلا أيقونة ولون.
-const Map<String, String> _resourceImages = {
-  'iron': 'assets/images/rss/iron.png',
-  'oil': 'assets/images/rss/oil.png',
-  'electronicScrap': 'assets/images/rss/scrap.png',
-  'gold': 'assets/images/rss/gold.png',
-};
-
 const Map<String, (IconData, Color)> _resourceGlyphs = {
   'energy': (Icons.bolt, Color(0xFFFFD54F)),
   'steel': (Icons.view_in_ar, Color(0xFF90A4AE)),
@@ -81,6 +78,7 @@ const Map<String, (IconData, Color)> _resourceGlyphs = {
 /// الموارد اللي تبين بشريط القاعدة، بالترتيب.
 const List<String> kBarResources = ['iron', 'oil', 'electronicScrap', 'gold', 'energy', 'steel'];
 
+/// صورة المورد من مجلد الرسومات ([GameArt.resource])، وإلا أيقونة ولون.
 class ResourceIcon extends StatelessWidget {
   final String resource;
   final double size;
@@ -88,11 +86,23 @@ class ResourceIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = _resourceImages[resource];
-    if (image != null) return Image.asset(image, width: size, height: size, filterQuality: FilterQuality.medium);
+    final image = GameArt.resource(resource);
+    if (image != null) {
+      return Image.asset(image, width: size, height: size, filterQuality: FilterQuality.medium);
+    }
     final (icon, color) = _resourceGlyphs[resource] ?? (Icons.inventory_2, Colors.white70);
     return Icon(icon, size: size, color: color);
   }
+}
+
+/// صورة الجوهرة.
+class GemIcon extends StatelessWidget {
+  final double size;
+  const GemIcon({super.key, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) =>
+      Image.asset(GameArt.gem, width: size, height: size, filterQuality: FilterQuality.medium);
 }
 
 /// 950 / 12.4K / 3.1M — أرقام قصيرة لشريط الموارد.
@@ -102,7 +112,7 @@ String compactNumber(int n) {
   return '${(n / 1000000).toStringAsFixed(1)}M';
 }
 
-/// شريط الموارد: كل مورد بأيقونته ورصيده المختصر.
+/// شريط الموارد: كل مورد بصورته ورصيده المختصر داخل خانة داكنة.
 class ResourceBar extends StatelessWidget {
   final ClanService clan;
   final List<String> resources;
@@ -110,29 +120,50 @@ class ResourceBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 4,
-      runSpacing: 4,
-      children: [
-        for (final r in resources)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ResourceIcon(r, size: 15),
-                const SizedBox(width: 3),
-                Text(compactNumber(balanceOf(clan, r)),
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-              ],
-            ),
+    // سطر واحد يصغر قليلاً إن ضاق العرض، بدل أن ينكسر لسطرين.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < resources.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            ResourceAmount(resource: resources[i], amount: balanceOf(clan, resources[i])),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// خانة مورد واحد: الصورة بارزة على الحافة والرقم بجانبها.
+class ResourceAmount extends StatelessWidget {
+  final String resource;
+  final int amount;
+  final double iconSize;
+  const ResourceAmount({super.key, required this.resource, required this.amount, this.iconSize = 20});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 2, 3, 2),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ResourceIcon(resource, size: iconSize),
+          const SizedBox(width: 3),
+          Text(
+            compactNumber(amount),
+            style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)
+                .copyWith(height: 1.2),
           ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -144,7 +175,36 @@ IconData unitIcon(String unitId) => switch (unitId) {
       _ => Icons.person_outline,
     };
 
-/// شرائح الكلفة: الناقص منها بالأحمر.
+/// صورة الوحدة بإطارها.
+Widget unitPortrait(String unitId, {double size = 64, bool locked = false, int? level}) => GamePortrait(
+      image: GameArt.unit(unitId),
+      fallbackIcon: unitIcon(unitId),
+      size: size,
+      locked: locked,
+      level: level,
+      tint: const Color(0xFF5E6646),
+    );
+
+/// صورة المبنى بإطارها ومستواه.
+Widget buildingPortrait(String icon, {int level = 0, double size = 64, bool locked = false}) => GamePortrait(
+      image: GameArt.building(icon, level: level < 1 ? 1 : level),
+      fallbackIcon: buildingIcon(icon),
+      size: size,
+      locked: locked,
+      level: level > 0 ? level : null,
+    );
+
+/// صورة البرج بإطارها.
+Widget towerPortrait(String towerId, {double size = 64, int? level, bool locked = false}) => GamePortrait(
+      image: GameArt.tower(towerId),
+      fallbackIcon: towerIcon(towerId),
+      size: size,
+      level: level,
+      locked: locked,
+      tint: const Color(0xFF55604F),
+    );
+
+/// شرائح الكلفة: صورة كل مورد والكمية، والناقص منها بالأحمر مع رصيدك.
 class CostChips extends StatelessWidget {
   final Cost cost;
   final GameConfigModel config;
@@ -164,26 +224,67 @@ class CostChips extends StatelessWidget {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final e in cost.entries)
-          _chip(
-            '${e.value} ${config.resourceName(e.key)}',
-            balanceOf(clan, e.key) >= e.value ? Colors.white : AppTheme.danger,
+          Tooltip(
+            message: config.resourceName(e.key),
+            child: _CostChip(
+              icon: ResourceIcon(e.key, size: 22),
+              text: compactNumber(e.value),
+              have: balanceOf(clan, e.key),
+              need: e.value,
+            ),
           ),
-        if (duration != null) _chip('⏱ ${formatDuration(duration!)}', AppTheme.textMuted),
+        if (duration != null)
+          _CostChip(
+            icon: const Icon(Icons.schedule, size: 17, color: AppTheme.accent),
+            text: formatDuration(duration!),
+          ),
       ],
     );
   }
+}
 
-  Widget _chip(String text, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12)),
-      );
+class _CostChip extends StatelessWidget {
+  final Widget icon;
+  final String text;
+  final int? have;
+  final int? need;
+  const _CostChip({required this.icon, required this.text, this.have, this.need});
+
+  @override
+  Widget build(BuildContext context) {
+    final short = have != null && need != null && have! < need!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 2, 4, 2),
+      decoration: BoxDecoration(
+        color: short ? AppTheme.dangerFill.withValues(alpha: 0.25) : Colors.black.withValues(alpha: 0.32),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: short ? AppTheme.danger.withValues(alpha: 0.8) : AppTheme.accent.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: AppTheme.heading(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: short ? AppTheme.danger : AppTheme.textPrimary,
+            ).copyWith(height: 1.25),
+          ),
+          if (short)
+            Text(
+              ' / ${compactNumber(have!)}',
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// شريط تقدّم بعملية جارية مع الوقت المتبقي.
@@ -217,37 +318,106 @@ class TimedProgress extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 6,
-            backgroundColor: Colors.white.withValues(alpha: 0.08),
-            valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
-          ),
-        ),
+        GameProgressBar(value: fraction),
       ],
     );
   }
 }
 
-/// إطار الورقة السفلية بنفس أسلوب باقي أوراق الخريطة.
+/// إطار الورقة السفلية: لوح داكن بحافة ذهبية بالأعلى ومقبض سحب.
 class GameSheetFrame extends StatelessWidget {
   final Widget child;
   const GameSheetFrame({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
+    const radius = BorderRadius.vertical(top: Radius.circular(22));
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.accent, width: 1.5),
+        decoration: const BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppTheme.goldLight, AppTheme.goldDeep, AppTheme.frameDark],
+            stops: [0, 0.006, 0.02],
+          ),
+          boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, -4))],
         ),
-        child: SafeArea(top: false, child: child),
+        padding: const EdgeInsets.only(top: 2.5),
+        child: Container(
+          decoration: const BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF34322A), AppTheme.scaffoldBg],
+              stops: [0, 0.3],
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Stack(
+              children: [
+                child,
+                // مقبض السحب
+                Positioned(
+                  top: 6,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.accent.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط تقدّم ذهبي بإطار داكن.
+class GameProgressBar extends StatelessWidget {
+  final double value;
+  final double height;
+  final Color color;
+  const GameProgressBar({super.key, required this.value, this.height = 9, this.color = AppTheme.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: AppTheme.frameDark,
+        borderRadius: BorderRadius.circular(height),
+        border: Border.all(color: Colors.black, width: 1),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) => Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Container(
+            width: c.maxWidth * value.clamp(0.0, 1.0),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(height),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color.lerp(color, Colors.white, 0.45)!, color, Color.lerp(color, Colors.black, 0.35)!],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -276,7 +446,7 @@ class SheetMessage extends StatelessWidget {
   }
 }
 
-/// بطاقة مبنى/عنصر داخل الأوراق.
+/// بطاقة مبنى/عنصر داخل الأوراق: لوح بإطار معدني.
 class GameCard extends StatelessWidget {
   final Widget child;
   final bool dimmed;
@@ -285,17 +455,8 @@ class GameCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Opacity(
-      opacity: dimmed ? 0.55 : 1,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.accent.withValues(alpha: dimmed ? 0.1 : 0.3)),
-        ),
-        child: child,
-      ),
+      opacity: dimmed ? 0.6 : 1,
+      child: GamePanel(margin: const EdgeInsets.only(bottom: 12), child: child),
     );
   }
 }

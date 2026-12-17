@@ -23,6 +23,8 @@ import '../../core/services/resource_service.dart';
 import '../../core/services/h3_service_interface.dart';
 import '../../core/models/resource_models.dart';
 import '../../core/theme/app_theme.dart';
+import '../base/base_ui.dart' show GameSheetFrame, GameProgressBar, ResourceIcon;
+import '../../shared_widgets/game_widgets.dart';
 import '../../core/theme/map_style.dart';
 import '../../core/utils/marker_generator.dart';
 import '../../core/utils/resource_field_generator.dart';
@@ -343,7 +345,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   Future<void> _maybeUpdateHqLevelBadge(int level) async {
     if (_hqLevelBadgeForLevel == level) return;
     _hqLevelBadgeForLevel = level;
-    final bytes = await MarkerGenerator.createCountdownLabel('Lv.$level');
+    final bytes = await MarkerGenerator.createCountdownLabel('$level', fontSize: 24, textColor: AppTheme.goldLight);
     if (!mounted) return;
     setState(() => _hqLevelBadgeBytes = bytes);
   }
@@ -1434,66 +1436,19 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
               children: [
-                FloatingActionButton(
-                  heroTag: 'warRoomBtn',
-                  onPressed: _toggleWarRoomMode,
-                  backgroundColor: AppTheme.surfaceDark,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side:
-                        const BorderSide(color: AppTheme.accent, width: 1.5),
-                  ),
-                  child: Icon(
-                    _isWarRoomMode ? Icons.person_pin_circle : Icons.public,
-                    color: AppTheme.accent,
-                  ),
+                _HudButton(
+                  icon: _isWarRoomMode ? Icons.person_pin_circle : Icons.public,
+                  onTap: _toggleWarRoomMode,
                 ),
                 if (baseService.hasBase && baseService.myBase != null) ...[
-                  const SizedBox(height: 16),
-                  FloatingActionButton(
-                    heroTag: 'goToBaseBtn',
-                    onPressed: _goToMyBase,
-                    backgroundColor: AppTheme.surfaceDark,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: AppTheme.accent, width: 1.5),
-                    ),
-                    child: const Icon(
-                      Icons.cottage,
-                      color: AppTheme.accent,
-                    ),
-                  ),
+                  const SizedBox(height: 12),
+                  _HudButton(icon: Icons.fort, onTap: _goToMyBase),
                 ],
-                const SizedBox(height: 16),
-                FloatingActionButton(
-                  heroTag: 'locateMeBtn',
-                  onPressed: _locateMe,
-                  backgroundColor: AppTheme.surfaceDark,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side:
-                        const BorderSide(color: AppTheme.accent, width: 1.5),
-                  ),
-                  child: const Icon(
-                    Icons.my_location,
-                    color: AppTheme.accent,
-                  ),
-                ),
+                const SizedBox(height: 12),
+                _HudButton(icon: Icons.my_location, onTap: _locateMe),
                 if (!baseService.hasBase && !_isPlacingBase) ...[
-                  const SizedBox(height: 16),
-                  FloatingActionButton(
-                    heroTag: 'buildBaseBtn',
-                    onPressed: _showBuildBasePrompt,
-                    backgroundColor: AppTheme.danger,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Colors.white, width: 1.5),
-                    ),
-                    child: const Icon(
-                      Icons.home_work,
-                      color: Colors.white,
-                    ),
-                  ),
+                  const SizedBox(height: 12),
+                  _HudButton(icon: Icons.home_work, onTap: _showBuildBasePrompt, highlight: true),
                 ],
               ],
             ),
@@ -1507,20 +1462,10 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
             right: 16,
             bottom: 6, // Almost touching the bottom edge of the screen!
             child: PointerInterceptor(
-              child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceDark.withValues(alpha: 0.90),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.accent, width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.shadow,
-                    blurRadius: 20,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
+              child: GamePanel(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+              radius: 18,
+              opacity: 0.95,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -1607,21 +1552,12 @@ class _BuildBaseDialog extends StatelessWidget {
       child: Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.all(24),
-        child: Container(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppTheme.scaffoldBg.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppTheme.accent, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.shadow,
-                blurRadius: 24,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
+          child: GamePanel(
+          radius: 20,
+          padding: const EdgeInsets.all(22),
+          rim: AppTheme.accent,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1633,10 +1569,9 @@ class _BuildBaseDialog extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 'ابنِ قاعدتك الأساسية!',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: AppTheme.accent,
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: AppTheme.heading(fontSize: 23, color: AppTheme.goldLight).copyWith(
+                  shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
@@ -1651,17 +1586,15 @@ class _BuildBaseDialog extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: onDismiss,
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppTheme.textMuted),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: const Text('لاحقاً', style: TextStyle(color: AppTheme.textMuted)),
+                      style: OutlinedButton.styleFrom(foregroundColor: AppTheme.textMuted, minimumSize: const Size(64, 48)),
+                      child: const Text('لاحقاً'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
                       onPressed: onConfirm,
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(64, 48)),
                       child: const Text('موافق، لنبدأ'),
                     ),
                   ),
@@ -1669,6 +1602,7 @@ class _BuildBaseDialog extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -1693,16 +1627,9 @@ class _BasePlacementPanel extends StatelessWidget {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceDark.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isValid ? AppTheme.success : AppTheme.danger,
-            width: 1.5,
-          ),
-        ),
+      child: GamePanel(
+        padding: const EdgeInsets.all(14),
+        rim: isValid ? AppTheme.success : AppTheme.danger,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1730,20 +1657,21 @@ class _BasePlacementPanel extends StatelessWidget {
             Row(
               children: [
                 Expanded(
+                  flex: 2,
                   child: OutlinedButton(
                     onPressed: onCancel,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.textMuted),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    child: const Text('إلغاء', style: TextStyle(color: AppTheme.textMuted)),
+                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.textMuted, minimumSize: const Size(64, 48)),
+                    child: const Text('إلغاء'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: ElevatedButton(
+                  flex: 3,
+                  child: ElevatedButton.icon(
                     onPressed: onConfirm,
-                    child: const Text('تثبيت القاعدة هنا'),
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(64, 48)),
+                    icon: const Icon(Icons.flag, size: 20),
+                    label: const Text('ثبّت القاعدة هنا', maxLines: 1),
                   ),
                 ),
               ],
@@ -1828,30 +1756,30 @@ class _ResourceFieldSheet extends StatelessWidget {
       isInsideField = playerCell.toRadixString(16) == field.id;
     }
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.accent, width: 1.5),
-        ),
+    return GameSheetFrame(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (iconAssetPath != null)
-              Image.asset(iconAssetPath!, width: 72, height: 72)
-            else
-              const Icon(Icons.diamond, color: AppTheme.accent, size: 56),
-            const SizedBox(height: 12),
+            GamePortrait(image: iconAssetPath, fallbackIcon: Icons.diamond, size: 96),
+            const SizedBox(height: 10),
             Text(
               'حقل $resourceArabicName',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppTheme.accent,
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: AppTheme.heading(fontSize: 22, color: AppTheme.goldLight).copyWith(
+                shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
+              ),
             ),
+            if (perHarvest > 0)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('الحصدة الواحدة: ', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
+                  ResourceIcon(field.resourceType, size: 20),
+                  const SizedBox(width: 3),
+                  Text('${perHarvest.round()}', style: AppTheme.heading(fontSize: 14, color: AppTheme.textPrimary)),
+                ],
+              ),
             const SizedBox(height: 8),
             Text(
               isInsideField
@@ -1869,9 +1797,9 @@ class _ResourceFieldSheet extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(Icons.local_shipping, color: AppTheme.accent, size: 20),
+                Image.asset('assets/images/types/truck.png', width: 34, height: 26, fit: BoxFit.contain),
                 const SizedBox(width: 6),
-                Text('أرسل عربة تجمع لك', style: Theme.of(context).textTheme.titleSmall),
+                Text('أرسل عربة تجمع لك', style: AppTheme.heading(fontSize: 15, color: AppTheme.accent)),
                 const Spacer(),
                 if (config != null) const _ConvoySlotsIndicator(),
               ],
@@ -1885,6 +1813,7 @@ class _ResourceFieldSheet extends StatelessWidget {
                     child: _ConvoyOptionButton(
                       option: options[i],
                       amount: (perHarvest * options[i].multiplier).round(),
+                      resource: field.resourceType,
                       resourceName: resourceArabicName,
                       onTap: () => onSendConvoy(i),
                     ),
@@ -1978,23 +1907,23 @@ class _ConvoySheetState extends State<_ConvoySheet> {
       body = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(phase, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          Text(phase, style: AppTheme.heading(fontSize: 16, color: AppTheme.textPrimary)),
           const SizedBox(height: 6),
-          Text(_clock(convoy.nextMilestone.difference(now)),
-              style: const TextStyle(color: AppTheme.accent, fontSize: 28, fontWeight: FontWeight.bold)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+            ),
+            child: Text(_clock(convoy.nextMilestone.difference(now)),
+                style: AppTheme.heading(fontSize: 30, color: AppTheme.goldLight)),
+          ),
           const SizedBox(height: 6),
           Text(carry, style: const TextStyle(color: Colors.white70, fontSize: 13.5), textAlign: TextAlign.center),
           if (gathering) ...[
             const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: convoy.gatheredFraction,
-                minHeight: 8,
-                backgroundColor: Colors.white12,
-                valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
-              ),
-            ),
+            GameProgressBar(value: convoy.gatheredFraction, height: 11),
           ],
           if (recallable) ...[
             const SizedBox(height: 18),
@@ -2020,29 +1949,24 @@ class _ConvoySheetState extends State<_ConvoySheet> {
     }
 
     final name = convoy == null ? '' : (widget.resourceNames[convoy.resourceType] ?? convoy.resourceType);
-    return Directionality(
-      textDirection: TextDirection.rtl,
+    return GameSheetFrame(
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.97),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(color: AppTheme.accent, width: 1.5),
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.local_shipping, color: AppTheme.accent),
+                Image.asset('assets/images/types/truck.png', width: 56, height: 42, fit: BoxFit.contain),
                 const SizedBox(width: 8),
                 Text(convoy == null ? 'العربة' : 'عربة $name',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppTheme.accent,
-                          fontWeight: FontWeight.bold,
-                        )),
+                    style: AppTheme.heading(fontSize: 21, color: AppTheme.goldLight)),
+                if (convoy != null) ...[
+                  const SizedBox(width: 6),
+                  ResourceIcon(convoy.resourceType, size: 26),
+                ],
               ],
             ),
             const SizedBox(height: 14),
@@ -2058,12 +1982,14 @@ class _ConvoySheetState extends State<_ConvoySheet> {
 class _ConvoyOptionButton extends StatelessWidget {
   final ConvoyGatherOption option;
   final int amount;
+  final String resource;
   final String resourceName;
   final VoidCallback onTap;
 
   const _ConvoyOptionButton({
     required this.option,
     required this.amount,
+    required this.resource,
     required this.resourceName,
     required this.onTap,
   });
@@ -2078,28 +2004,27 @@ class _ConvoyOptionButton extends StatelessWidget {
             : h < 1
                 ? '${option.duration.inMinutes} دقيقة'
                 : '${h % 1 == 0 ? h.toInt() : h} ساعات';
-    return Material(
-      color: AppTheme.accent.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.6)),
-          ),
-          child: Column(
-            children: [
-              Text(label,
-                  style: const TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 15)),
-              const SizedBox(height: 4),
-              Text('≈ $amount',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-              Text(resourceName, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
-            ],
-          ),
+    return GestureDetector(
+      onTap: onTap,
+      child: GamePanel(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        radius: 12,
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.schedule, size: 15, color: AppTheme.accent),
+                const SizedBox(width: 3),
+                Text(label, style: AppTheme.heading(fontSize: 14, color: AppTheme.accent)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ResourceIcon(resource, size: 34),
+            const SizedBox(height: 2),
+            Text('≈ $amount', style: AppTheme.heading(fontSize: 16, color: AppTheme.textPrimary)),
+            Text(resourceName, style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+          ],
         ),
       ),
     );
@@ -2231,49 +2156,37 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const goldColor = AppTheme.gold; // Matching Profile Gold
     return InkWell(
       onTap: onTap,
-      splashColor: goldColor.withValues(alpha: 0.2),
+      splashColor: AppTheme.gold.withValues(alpha: 0.2),
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Icon(
-                  icon,
-                  color: goldColor,
-                  size: 22,
-                ),
+                GameEmblem(icon: icon, size: 26),
                 if (showBadge)
                   Positioned(
-                    right: -2,
+                    right: -3,
                     top: -2,
                     child: Container(
-                      width: 8,
-                      height: 8,
+                      width: 11,
+                      height: 11,
                       decoration: BoxDecoration(
                         color: AppTheme.dangerFill,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.surfaceDark, width: 1.0),
+                        border: Border.all(color: AppTheme.frameDark, width: 1.5),
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: goldColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                  ),
-            ),
+            const SizedBox(height: 1),
+            Text(label, style: AppTheme.heading(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
           ],
         ),
       ),
@@ -2281,7 +2194,35 @@ class _NavButton extends StatelessWidget {
   }
 }
 
-/// شريط تحذير أعلى الخريطة: جيش معادٍ في طريقه لقاعدتي (المواصفات 11.4).
+/// زر مربع بإطار معدني على جانب الخريطة.
+class _HudButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool highlight;
+  const _HudButton({required this.icon, required this.onTap, this.highlight = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 52,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(52, 52),
+          backgroundColor: highlight ? AppTheme.dangerFill : AppTheme.surfaceRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: highlight ? AppTheme.frameDark : AppTheme.accent.withValues(alpha: 0.55), width: 1.5),
+          ),
+        ),
+        child: highlight ? Icon(icon, color: Colors.white, size: 26) : GameEmblem(icon: icon, size: 26),
+      ),
+    );
+  }
+}
+
 class _IncomingAttackBanner extends StatefulWidget {
   final March march;
   final int more;

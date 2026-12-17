@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/game_rules.dart';
@@ -74,45 +73,6 @@ const double _kTowerMarkerSize = 0.05;
 const double _kTileWidthFactor = 2.2;
 const double _kBuildingSize = 0.095;
 
-/// رسومات المباني الاختيارية: `assets/images/buildings/<icon>.png` للمبنى، و
-/// `<icon>_l<n>.png` لشكل يبدي من المستوى n. أي مبنى بلا رسمة يُرسم بالكود.
-class _BuildingArt {
-  static Set<String>? _assets;
-
-  static Future<void> load() async {
-    if (_assets != null) return;
-    try {
-      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-      _assets = manifest.listAssets().where((a) => a.startsWith('assets/images/buildings/')).toSet();
-    } catch (_) {
-      _assets = {};
-    }
-  }
-
-  static String? pathFor(String icon, int level) {
-    final assets = _assets;
-    if (assets == null || assets.isEmpty) return null;
-    String? best;
-    var bestLevel = -1;
-    for (final a in assets) {
-      final name = a.substring('assets/images/buildings/'.length);
-      if (name == '$icon.png' && bestLevel < 0) {
-        best = a;
-        bestLevel = 0;
-      }
-      final match = RegExp('^${RegExp.escape(icon)}_l(\\d+)\\.png\$').firstMatch(name);
-      if (match != null) {
-        final from = int.parse(match.group(1)!);
-        if (from <= level && from > bestLevel) {
-          best = a;
-          bestLevel = from;
-        }
-      }
-    }
-    return best;
-  }
-}
-
 class BaseViewScreen extends StatefulWidget {
   const BaseViewScreen({super.key});
 
@@ -128,9 +88,6 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
   @override
   void initState() {
     super.initState();
-    _BuildingArt.load().then((_) {
-      if (mounted) setState(() {});
-    });
     // يحدّث العدادات كل ثانية ويُظهر اكتمال البناء الكسول فوراً.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
@@ -181,6 +138,20 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
           children: [
             Positioned.fill(
               child: LayoutBuilder(builder: (context, box) => _ground(box.biggest, base, config)),
+            ),
+            // ظلال الأطراف: البحر يغمق نحو الحواف فتبرز الجزيرة.
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      radius: 0.95,
+                      colors: [Color(0x00000000), Color(0x00000000), Color(0x8C000000)],
+                      stops: [0, 0.55, 1],
+                    ),
+                  ),
+                ),
+              ),
             ),
             Positioned(top: 0, left: 0, right: 0, child: _hud(context, base, config, clan)),
             Positioned(bottom: 0, left: 0, right: 0, child: _bottomBar(context)),
@@ -256,14 +227,19 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
       for (var i = 0; i < kTowerSlots.length; i++) {
         final tower = base.towerAt(i);
         final def = tower == null ? null : config.towers.where((t) => t.id == tower.type).firstOrNull;
-        children.add(Positioned(
-          left: ox + kTowerSlots[i].dx * width - markerSize,
-          top: oy + kTowerSlots[i].dy * height - markerSize / 2,
-          width: markerSize * 2,
+        final art = tower != null && tower.isBuilt ? GameArt.tower(tower.type) : null;
+        // البرج المبني برسمته يغطي برج السور تحته، فيكبر عن العلامة. يُرسم تحت
+        // المباني حتى لا يغطي لوحات أسمائها.
+        final size = art != null ? markerSize * 1.75 : markerSize;
+        children.insert(1, Positioned(
+          left: ox + kTowerSlots[i].dx * width - size,
+          top: oy + kTowerSlots[i].dy * height - size * (art != null ? 0.62 : 0.5),
+          width: size * 2,
           child: _TowerMarker(
-            size: markerSize,
+            size: size,
             locked: tower == null && i >= unlocked,
             tower: tower,
+            art: art,
             icon: def == null ? null : towerIcon(def.icon),
             techLevel: def == null ? null : base.towerTechLevel(def.id),
             onTap: () => showTowerSheet(context, i),
@@ -339,39 +315,46 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
         ? 0
         : config.buildQueueSlots + (clan.builders.secondActiveAt(DateTime.now()) ? 1 : 0);
     final busy = base.activeConstructions;
+    Widget chip(Widget icon, String text) => Container(
+          padding: const EdgeInsets.fromLTRB(8, 2, 5, 2),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.18)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            icon,
+            const SizedBox(width: 4),
+            Text(text, style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+          ]),
+        );
     return SafeArea(
       bottom: false,
-      child: Container(
+      child: GamePanel(
         margin: const EdgeInsets.all(10),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppTheme.scaffoldBg.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.6)),
-        ),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        opacity: 0.94,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text('قاعدتي',
-                      style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.bold, fontSize: 18)),
-                ),
-                const Icon(Icons.diamond, size: 16, color: AppTheme.gem),
-                const SizedBox(width: 3),
-                Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 13)),
-                const SizedBox(width: 12),
-                Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.textMuted),
-                const SizedBox(width: 4),
-                Text('$busy/$slots', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                buildingPortrait('hq', level: base.hqLevel, size: 38),
                 const SizedBox(width: 10),
+                Expanded(
+                  child: Text('قاعدتي',
+                      style: AppTheme.heading(fontSize: 19, color: AppTheme.goldLight).copyWith(
+                        shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
+                      )),
+                ),
+                chip(const GemIcon(size: 18), '${clan.gems}'),
+                const SizedBox(width: 6),
+                chip(Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.accent),
+                    '$busy/$slots'),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             ResourceBar(clan: clan),
-            const SizedBox(height: 2),
           ],
         ),
       ),
@@ -381,27 +364,12 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
   /// أزرار تحت الشاشة، بمتناول الإبهام بالموبايل.
   Widget _bottomBar(BuildContext context) {
     Widget button(IconData icon, String label, VoidCallback onTap) => Expanded(
-          child: Material(
-            color: AppTheme.scaffoldBg.withValues(alpha: 0.9),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.6)),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, color: AppTheme.accent, size: 22),
-                    const SizedBox(width: 8),
-                    Text(label,
-                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-              ),
+          child: SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: onTap,
+              icon: Icon(icon, size: 22),
+              label: Text(label, style: AppTheme.heading(fontSize: 16)),
             ),
           ),
         );
@@ -466,7 +434,7 @@ class _BuildingTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final building = upgrade != null;
     final output = def.production?.output;
-    final art = level > 0 ? _BuildingArt.pathFor(def.icon, level) : null;
+    final art = level > 0 ? GameArt.building(def.icon, level: level) : null;
     final state = locked
         ? _PlotState.locked
         : building
@@ -524,6 +492,7 @@ class _TowerMarker extends StatelessWidget {
   final bool locked;
   final TowerState? tower;
   final IconData? icon;
+  final String? art;
   final int? techLevel;
   final VoidCallback onTap;
 
@@ -531,6 +500,7 @@ class _TowerMarker extends StatelessWidget {
     required this.size,
     required this.locked,
     required this.tower,
+    required this.art,
     required this.icon,
     required this.techLevel,
     required this.onTap,
@@ -547,6 +517,19 @@ class _TowerMarker extends StatelessWidget {
             : building
                 ? (Icons.construction, AppTheme.warning)
                 : (icon ?? Icons.cell_tower, AppTheme.accent);
+    if (art != null) {
+      return GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: size, height: size, child: Image.asset(art!, fit: BoxFit.contain)),
+            if (techLevel != null) Transform.translate(offset: Offset(0, -size * 0.16), child: LevelBadge(techLevel!, fontSize: 10)),
+          ],
+        ),
+      );
+    }
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -596,19 +579,19 @@ class _ProductionBubble extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.fromLTRB(9, 2, 4, 2),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.75),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color, width: 1.5),
-          boxShadow: [BoxShadow(color: AppTheme.shadow, blurRadius: 8)],
+          color: AppTheme.frameDark.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color, width: 2),
+          boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 8, offset: Offset(0, 3))],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ResourceIcon(resource, size: 16),
+            ResourceIcon(resource, size: 24),
             const SizedBox(width: 4),
-            Text(compactNumber(amount), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
+            Text(compactNumber(amount), style: AppTheme.heading(fontSize: 14, color: color)),
           ],
         ),
       ),
@@ -636,7 +619,14 @@ class _PlotGraphic extends StatelessWidget {
     };
     return CustomPaint(
       painter: _HexPlatePainter(state: state, accent: color),
-      child: Center(child: Icon(glyph, color: color, size: size * 0.38)),
+      child: Center(
+        child: Transform.translate(
+          offset: Offset(0, -size * 0.05),
+          child: state == _PlotState.built
+              ? GameEmblem(icon: glyph, size: size * 0.42)
+              : Icon(glyph, color: color, size: size * 0.38),
+        ),
+      ),
     );
   }
 }
@@ -685,22 +675,34 @@ class _HexPlatePainter extends CustomPainter {
       return;
     }
 
-    canvas.drawPath(_hex(edge), Paint()..color = const Color(0xFF1C2630));
+    // منصة خرسانية مثل منصة رسمة مركز القيادة: حافة رمادية داكنة وسطح فاتح.
+    canvas.drawPath(_hex(edge.shift(Offset(0, size.height * 0.03))), Paint()..color = Colors.black.withValues(alpha: 0.35));
+    canvas.drawPath(_hex(edge), Paint()..color = const Color(0xFF6E6F6C));
     canvas.drawPath(
       _hex(plate),
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF5B6B78), Color(0xFF2E3A45)],
+          colors: [Color(0xFFD5D4CC), Color(0xFF9C9B94)],
         ).createShader(plate),
     );
+    final inner = Rect.fromCenter(center: plate.center, width: plate.width * 0.78, height: plate.height * 0.74);
     canvas.drawPath(
-      _hex(plate),
+      _hex(inner),
       Paint()
-        ..color = accent
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF4A4636), Color(0xFF2A281F)],
+        ).createShader(inner),
+    );
+    canvas.drawPath(
+      _hex(inner),
+      Paint()
+        ..color = accent.withValues(alpha: 0.7)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.5, size.width * 0.025),
+        ..strokeWidth = math.max(1.2, size.width * 0.018),
     );
   }
 
@@ -729,11 +731,16 @@ class _NameTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: (dimmed ? Colors.white24 : AppTheme.accent).withValues(alpha: 0.6)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppTheme.panelTop.withValues(alpha: 0.95), AppTheme.frameDark.withValues(alpha: 0.95)],
+        ),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: (dimmed ? Colors.white24 : AppTheme.accent).withValues(alpha: 0.7)),
+        boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 4, offset: Offset(0, 2))],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -744,13 +751,15 @@ class _NameTag extends StatelessWidget {
               Flexible(
                 child: Text(name,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: dimmed ? Colors.white60 : Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                    style: AppTheme.heading(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: dimmed ? Colors.white60 : AppTheme.textPrimary)
+                        .copyWith(height: 1.3)),
               ),
               if (level > 0) ...[
-                const SizedBox(width: 4),
-                Text('$level',
-                    style: const TextStyle(color: AppTheme.accent, fontSize: 11, fontWeight: FontWeight.bold)),
+                const SizedBox(width: 5),
+                LevelBadge(level, fontSize: 10),
               ],
             ],
           ),
@@ -758,18 +767,7 @@ class _NameTag extends StatelessWidget {
             Text(note!, style: TextStyle(color: dimmed ? Colors.white54 : AppTheme.accent, fontSize: 9.5)),
           if (progress != null) ...[
             const SizedBox(height: 3),
-            SizedBox(
-              width: 70,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 4,
-                  backgroundColor: Colors.white12,
-                  valueColor: const AlwaysStoppedAnimation(AppTheme.warning),
-                ),
-              ),
-            ),
+            SizedBox(width: 70, child: GameProgressBar(value: progress!, height: 6, color: AppTheme.warning)),
             if (remaining != null)
               Text(formatDuration(remaining!), style: const TextStyle(color: AppTheme.warning, fontSize: 9.5)),
           ],

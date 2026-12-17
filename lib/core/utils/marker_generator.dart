@@ -225,28 +225,36 @@ class MarkerGenerator {
     String text, {
     double fontSize = 22,
     Color textColor = Colors.white,
-    Color backgroundColor = const Color(0xE634322A),
+    Color backgroundColor = const Color(0xEB15130E),
   }) async {
     final textPainter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: textColor, fontSize: fontSize, fontWeight: FontWeight.bold),
+        style: AppTheme.heading(fontSize: fontSize, color: textColor).copyWith(height: 1.15),
       ),
       // من اليمين لليسار حتى تظهر الكلمة العربية ("يجمع") قبل الوقت.
       textDirection: TextDirection.rtl,
     )..layout();
 
-    const paddingH = 14.0, paddingV = 6.0;
+    const paddingH = 16.0, paddingV = 4.0, border = 2.5;
     final width = textPainter.width + paddingH * 2;
     final height = textPainter.height + paddingV * 2;
 
     final ui.PictureRecorder recorder = ui.PictureRecorder();
     final Canvas canvas = Canvas(recorder);
     final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, width, height),
+      Rect.fromLTWH(border / 2, border / 2, width - border, height - border),
       Radius.circular(height / 2),
     );
+    // لوح داكن بحد ذهبي، بنفس أسلوب شارات الواجهة.
     canvas.drawRRect(rrect, Paint()..color = backgroundColor);
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = border
+        ..color = AppTheme.accent,
+    );
     textPainter.paint(canvas, Offset(paddingH, paddingV));
 
     final ui.Picture picture = recorder.endRecording();

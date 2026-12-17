@@ -16,16 +16,7 @@ class InboxScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppTheme.scaffoldBg,
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: const Text(
-            'الرسائل',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          centerTitle: true,
+          title: const Text('الرسائل'),
           actions: [
             IconButton(
               icon: const Icon(Icons.done_all, color: AppTheme.accent),
@@ -43,10 +34,6 @@ class InboxScreen extends StatelessWidget {
             ),
           ],
           bottom: const TabBar(
-            indicatorColor: AppTheme.accent,
-            labelColor: AppTheme.accent,
-            unselectedLabelColor: Colors.white54,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold),
             isScrollable: true,
             tabAlignment: TabAlignment.center,
             tabs: [

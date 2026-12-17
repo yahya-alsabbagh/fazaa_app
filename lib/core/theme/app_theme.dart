@@ -42,6 +42,30 @@ class AppTheme {
   /// ظل اللوحات والعلامات بدل التوهج.
   static const Color shadow = Color(0x59000000);
 
+  // ── الإطارات المعدنية والأزرار البارزة ─────────────────────
+  /// الحد الخارجي الداكن لكل لوح وزر وإطار صورة.
+  static const Color frameDark = Color(0xFF15130E);
+
+  /// تدرج اللوح من الأعلى للأسفل.
+  static const Color panelTop = Color(0xFF45412F);
+  static const Color panelBottom = Color(0xFF2B2920);
+
+  /// الذهبي المعدني: فاتح للعناوين واللمعة، وغامق لأسفل التدرج.
+  static const Color goldLight = Color(0xFFF3D98F);
+  static const Color goldDeep = Color(0xFFA87A2E);
+
+  /// الزر الثانوي (فولاذي).
+  static const Color steel = Color(0xFF4D4A3D);
+
+  /// خلفية إطار الصورة: وسط فاتح وأطراف داكنة.
+  static const Color portraitGlow = Color(0xFF6B6146);
+  static const Color portraitEdge = Color(0xFF221F17);
+
+  /// أرقام القتال.
+  static const Color statAttack = Color(0xFFE4806A);
+  static const Color statDefense = Color(0xFF8FB3D9);
+  static const Color statHealth = Color(0xFF9DBF63);
+
   // ── الخطوط ───────────────────────────────────────────────
   /// العناوين بخط Changa (يدعم العربية بطابع عسكري)، والنص بخط Cairo.
   static TextStyle heading({double? fontSize, FontWeight fontWeight = FontWeight.w700, Color? color}) =>
@@ -85,10 +109,40 @@ class AppTheme {
     );
   }
 
+  /// بروز الزر فوق لون خلفيته: لمعة بالنصف الأعلى وظل بالأسفل، وينعكس عند الضغط.
+  static Widget _bevel(BuildContext context, Set<WidgetState> states, Widget? child) {
+    final pressed = states.contains(WidgetState.pressed);
+    final disabled = states.contains(WidgetState.disabled);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(Radius.circular(9)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.48, 0.52, 1],
+          colors: pressed
+              ? const [Color(0x33000000), Color(0x0F000000), Color(0x00000000), Color(0x14FFFFFF)]
+              : [
+                  Colors.white.withValues(alpha: disabled ? 0.08 : 0.30),
+                  Colors.white.withValues(alpha: disabled ? 0.02 : 0.08),
+                  const Color(0x00000000),
+                  Colors.black.withValues(alpha: 0.22),
+                ],
+        ),
+      ),
+      child: child,
+    );
+  }
+
   // ── الثيم ────────────────────────────────────────────────
   static ThemeData get darkTheme {
     final textTheme = _buildTextTheme();
-    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    // الأزرار بارزة: حد داكن، ولمعة بالأعلى وظل بالأسفل فوق أي لون خلفية.
+    const buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+      side: BorderSide(color: frameDark, width: 1.5),
+    );
+    final buttonText = heading(fontSize: 15, fontWeight: FontWeight.w700);
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
@@ -108,19 +162,26 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: scaffoldBg,
-          elevation: 2,
-          shadowColor: shadow,
-          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700),
+          disabledBackgroundColor: steel,
+          disabledForegroundColor: textMuted,
+          elevation: 3,
+          shadowColor: Colors.black,
+          textStyle: buttonText,
           shape: buttonShape,
-        ),
+          minimumSize: const Size(64, 42),
+        ).copyWith(backgroundBuilder: _bevel),
       ),
+      // الزر الثانوي فولاذي ممتلئ بنص رملي.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          backgroundColor: steel,
           foregroundColor: accent,
-          side: const BorderSide(color: accent, width: 1.5),
-          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700),
+          disabledForegroundColor: textMuted,
+          side: const BorderSide(color: frameDark, width: 1.5),
+          textStyle: buttonText,
           shape: buttonShape,
-        ),
+          minimumSize: const Size(64, 42),
+        ).copyWith(backgroundBuilder: _bevel),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: accent, textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
@@ -137,6 +198,25 @@ class AppTheme {
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(backgroundColor: surfaceDark),
+      // شريط العنوان: لوح داكن بخط سفلي رملي، والعنوان بخط Changa ذهبي.
+      appBarTheme: AppBarTheme(
+        backgroundColor: panelBottom,
+        foregroundColor: accent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle: heading(fontSize: 21, color: goldLight),
+        shape: Border(bottom: BorderSide(color: accent.withValues(alpha: 0.35))),
+      ),
+      tabBarTheme: TabBarThemeData(
+        indicatorColor: accent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelColor: goldLight,
+        unselectedLabelColor: textMuted,
+        labelStyle: heading(fontSize: 14.5),
+        unselectedLabelStyle: heading(fontSize: 14.5, fontWeight: FontWeight.w500),
+        dividerColor: Colors.transparent,
+      ),
       cardTheme: const CardThemeData(color: surfaceDark),
       iconTheme: const IconThemeData(color: accent),
       dividerColor: border,

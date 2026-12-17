@@ -101,24 +101,14 @@ class _BarracksSheetState extends State<BarracksSheet> {
 
     return GameSheetFrame(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Icon(buildingIcon(building.icon), color: AppTheme.accent, size: 30),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${building.displayName} — مستوى ${base.buildingLevel(building.id)}',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppTheme.accent,
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                ),
-              ],
+            SheetTitle(
+              leading: buildingPortrait(building.icon, level: level, size: 54),
+              title: building.displayName,
+              subtitle: 'مستوى $level · درّب جيشك هنا',
             ),
             const SizedBox(height: 14),
             if (_message != null) SheetMessage(text: _message!, isError: _messageIsError),
@@ -133,8 +123,7 @@ class _BarracksSheetState extends State<BarracksSheet> {
               _queue(pending, config, now),
             ],
             const SizedBox(height: 14),
-            const Text('الوحدات', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
-            const SizedBox(height: 8),
+            const SectionLabel('الوحدات'),
             for (final unit in units) _unitCard(unit, config, clan, base, batchCapacity, queueFull),
           ],
         ),
@@ -204,17 +193,19 @@ class _BarracksSheetState extends State<BarracksSheet> {
           ? const Text('ما عندك قوات بعد. درّب أول دفعة من تحت 👇',
               style: TextStyle(color: AppTheme.textMuted, fontSize: 13))
           : Wrap(
-              spacing: 12,
-              runSpacing: 8,
+              spacing: 14,
+              runSpacing: 10,
               children: [
                 for (final e in entries)
-                  Row(
+                  Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(unitIcon(e.key), color: AppTheme.accent, size: 18),
-                      const SizedBox(width: 4),
-                      Text('${config.units[e.key]?.displayName ?? e.key} × ${e.value}',
-                          style: const TextStyle(color: Colors.white, fontSize: 13)),
+                      unitPortrait(e.key, size: 50),
+                      const SizedBox(height: 3),
+                      Text(compactNumber(e.value),
+                          style: AppTheme.heading(fontSize: 14, color: AppTheme.goldLight)),
+                      Text(config.units[e.key]?.displayName ?? e.key,
+                          style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                     ],
                   ),
               ],
@@ -276,28 +267,29 @@ class _BarracksSheetState extends State<BarracksSheet> {
         children: [
           Row(
             children: [
-              Icon(unitIcon(unit.id), color: AppTheme.accent, size: 28),
-              const SizedBox(width: 10),
+              unitPortrait(unit.id, size: 66, locked: lockReason != null),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(unit.displayName,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                        style: AppTheme.heading(fontSize: 17, color: AppTheme.textPrimary).copyWith(height: 1.3)),
                     if (unit.role.isNotEmpty)
                       Text(unit.role, style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        StatPill(GameStat.attack, '${unit.attack}'),
+                        StatPill(GameStat.defense, '${unit.defense}'),
+                        StatPill(GameStat.health, '${unit.health}'),
+                      ],
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            children: [
-              _stat('هجوم', unit.attack),
-              _stat('دفاع', unit.defense),
-              _stat('صحة', unit.health),
             ],
           ),
           const SizedBox(height: 10),
@@ -322,11 +314,18 @@ class _BarracksSheetState extends State<BarracksSheet> {
             Row(
               children: [
                 _stepButton(Icons.remove, count > 1 ? () => setState(() => _counts[unit.id] = count - 1) : null),
-                SizedBox(
-                  width: 44,
+                Container(
+                  width: 52,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.accent.withValues(alpha: 0.25)),
+                  ),
                   child: Text('$count',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      style: AppTheme.heading(fontSize: 16, color: AppTheme.goldLight)),
                 ),
                 _stepButton(Icons.add, count < maxCount ? () => setState(() => _counts[unit.id] = count + 1) : null),
                 const SizedBox(width: 6),
@@ -349,21 +348,13 @@ class _BarracksSheetState extends State<BarracksSheet> {
     );
   }
 
-  Widget _stat(String label, int value) => Text.rich(
-        TextSpan(children: [
-          TextSpan(text: '$label ', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
-          TextSpan(
-              text: '$value', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-        ]),
-      );
-
-  Widget _stepButton(IconData icon, VoidCallback? onTap) => IconButton(
-        onPressed: onTap,
-        icon: Icon(icon, size: 18),
-        color: AppTheme.accent,
-        disabledColor: AppTheme.textMuted.withValues(alpha: 0.4),
-        style: IconButton.styleFrom(side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.4))),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        padding: EdgeInsets.zero,
+  Widget _stepButton(IconData icon, VoidCallback? onTap) => SizedBox(
+        width: 38,
+        height: 38,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(38, 38)),
+          child: Icon(icon, size: 20),
+        ),
       );
 }

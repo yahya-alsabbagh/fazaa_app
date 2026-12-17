@@ -145,29 +145,21 @@ class _EnemyBaseSheetState extends State<EnemyBaseSheet> {
 
     return GameSheetFrame(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.fort, color: AppTheme.danger, size: 30),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(target.playerName,
-                          style: AppTheme.heading(fontSize: 20, color: AppTheme.textPrimary)),
-                      Text(
-                        'مركز القيادة مستوى ${target.hqLevel}'
-                        '${distanceKm == null ? '' : ' • يبعد ${distanceKm < 1 ? '${(distanceKm * 1000).round()} م' : '${distanceKm.toStringAsFixed(1)} كم'}'}',
-                        style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            SheetTitle(
+              leading: GamePortrait(
+                image: 'assets/images/base/enemy_base_256.png',
+                fallbackIcon: Icons.fort,
+                size: 58,
+                level: target.hqLevel,
+                tint: const Color(0xFF6A4A3C),
+              ),
+              title: target.playerName,
+              subtitle: 'مركز القيادة مستوى ${target.hqLevel}'
+                  '${distanceKm == null ? '' : ' • يبعد ${distanceKm < 1 ? '${(distanceKm * 1000).round()} م' : '${distanceKm.toStringAsFixed(1)} كم'}'}',
             ),
             const SizedBox(height: 12),
             if (shield != null)
@@ -254,24 +246,29 @@ class _EnemyBaseSheetState extends State<EnemyBaseSheet> {
       dimmed: available == 0,
       child: Row(
         children: [
-          Icon(unitIcon(u.id), color: AppTheme.accent, size: 22),
+          unitPortrait(u.id, size: 46, locked: available == 0),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(u.displayName, style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold)),
+                Text(u.displayName, style: AppTheme.heading(fontSize: 14.5, color: AppTheme.textPrimary)),
                 Text('عندك $available • ${u.speedKmh.round()} كم/س',
                     style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
               ],
             ),
           ),
           _step(Icons.remove, n > 0 ? () => set(n - (n >= 100 ? 10 : 1)) : null),
-          SizedBox(
-            width: 48,
-            child: Text('$n',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
+          Container(
+            width: 46,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.accent.withValues(alpha: 0.25)),
+            ),
+            child: Text('$n', textAlign: TextAlign.center, style: AppTheme.heading(fontSize: 15, color: AppTheme.goldLight)),
           ),
           _step(Icons.add, n < maxN ? () => set(n + (maxN - n >= 100 ? 10 : 1)) : null),
           const SizedBox(width: 4),
@@ -281,14 +278,14 @@ class _EnemyBaseSheetState extends State<EnemyBaseSheet> {
     );
   }
 
-  Widget _step(IconData icon, VoidCallback? onTap) => IconButton(
-        onPressed: onTap,
-        icon: Icon(icon, size: 18),
-        color: AppTheme.accent,
-        disabledColor: AppTheme.textMuted.withValues(alpha: 0.4),
-        style: IconButton.styleFrom(side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.4))),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        padding: EdgeInsets.zero,
+  Widget _step(IconData icon, VoidCallback? onTap) => SizedBox(
+        width: 34,
+        height: 34,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(34, 34)),
+          child: Icon(icon, size: 18),
+        ),
       );
 
   Widget _shieldBreakCard(PlayerBaseService bases, BattleConfig battle, DateTime now) {
@@ -408,7 +405,7 @@ class _MarchSheetState extends State<MarchSheet> {
     final color = incoming ? AppTheme.danger : AppTheme.accent;
     return GameSheetFrame(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -442,7 +439,7 @@ class _MarchSheetState extends State<MarchSheet> {
                   children: [
                     for (final e in shown.entries)
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(unitIcon(e.key), size: 16, color: AppTheme.accent),
+                        unitPortrait(e.key, size: 28),
                         const SizedBox(width: 4),
                         Text('${config.units[e.key]?.displayName ?? e.key} × ${e.value}',
                             style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13)),

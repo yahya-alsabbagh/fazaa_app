@@ -60,20 +60,27 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   Center(
                     child: Column(
                       children: [
-                        Text(
-                          'فزعة',
-                          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            color: AppTheme.accent,
-                            fontSize: 72,
-                            fontWeight: FontWeight.w900,
-                            shadows: [
-                              BoxShadow(
-                                color: AppTheme.shadow,
-                                blurRadius: 30,
-                                spreadRadius: 5,
-                              ),
-                            ],
-                          ),
+                        Image.asset('assets/images/base/base_256.png', width: 150, height: 150),
+                        // العنوان بذهبي معدني وظل تحته.
+                        Stack(
+                          children: [
+                            Transform.translate(
+                              offset: const Offset(0, 4),
+                              child: Text('فزعة',
+                                  style: AppTheme.heading(fontSize: 72, color: Colors.black.withValues(alpha: 0.6))
+                                      .copyWith(height: 1.1)),
+                            ),
+                            ShaderMask(
+                              blendMode: BlendMode.srcIn,
+                              shaderCallback: (r) => const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [AppTheme.goldLight, AppTheme.gold, AppTheme.goldDeep],
+                              ).createShader(r),
+                              child: Text('فزعة',
+                                  style: AppTheme.heading(fontSize: 72, color: Colors.white).copyWith(height: 1.1)),
+                            ),
+                          ],
                         ),
                         Text(
                           '2177',
@@ -167,12 +174,16 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           }
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
                           decoration: BoxDecoration(
-                            color: AppTheme.surfaceDark.withValues(alpha: 0.9),
-                            borderRadius: BorderRadius.circular(16),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [AppTheme.goldLight, AppTheme.gold, AppTheme.goldDeep],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: AppTheme.warning,
+                              color: AppTheme.frameDark,
                               width: 2,
                             ),
                             boxShadow: [
@@ -186,11 +197,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           child: Center(
                             child: Text(
                               'الدخول كضيف',
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                color: AppTheme.warning,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1,
-                              ),
+                              style: AppTheme.heading(fontSize: 21, color: AppTheme.frameDark),
                             ),
                           ),
                         ),
@@ -220,37 +227,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Widget _buildGlassButton({required String label, required IconData icon, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceDark.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.5)),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.shadow,
-              blurRadius: 10,
-              spreadRadius: 1,
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Icon(icon, color: AppTheme.accent, size: 22),
-          ],
-        ),
+    return SizedBox(
+      height: 54,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 22),
+        label: Text(label, style: AppTheme.heading(fontSize: 16, color: AppTheme.textPrimary)),
       ),
     );
   }

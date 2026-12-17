@@ -88,7 +88,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               child: Center(child: CircularProgressIndicator(color: AppTheme.accent)),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -111,8 +111,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
         _buildersCard(base, config, clan),
         _hqCard(base, config, clan),
         const SizedBox(height: 6),
-        const Text('المباني', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
-        const SizedBox(height: 8),
+        const SectionLabel('المباني'),
         for (final def in config.buildings) _buildingCard(def, base, config, clan),
       ];
     }
@@ -140,29 +139,37 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
   Widget _header(BuildContext context, PlayerBaseService base, GameConfigModel config, ClanService clan) {
     final busy = base.activeConstructions;
     final slots = _slotsNow(config, clan);
-    return Row(
-      children: [
-        const Icon(Icons.fort, color: AppTheme.accent, size: 30),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            'قاعدتي',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: AppTheme.accent,
-                  fontWeight: FontWeight.bold,
-                ),
+    return SheetTitle(
+      leading: buildingPortrait('hq', level: base.hqLevel, size: 54),
+      title: 'قاعدتي',
+      subtitle: 'مركز القيادة مستوى ${base.hqLevel}',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _headerChip(const GemIcon(size: 18), '${clan.gems}'),
+          const SizedBox(width: 6),
+          _headerChip(
+            Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.accent),
+            '$busy/$slots',
           ),
-        ),
-        const Icon(Icons.diamond, size: 16, color: AppTheme.gem),
-        const SizedBox(width: 3),
-        Text('${clan.gems}', style: const TextStyle(color: Colors.white, fontSize: 12.5)),
-        const SizedBox(width: 12),
-        Icon(Icons.engineering, size: 18, color: busy >= slots ? AppTheme.warning : AppTheme.textMuted),
-        const SizedBox(width: 4),
-        Text('$busy/$slots', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
-      ],
+        ],
+      ),
     );
   }
+
+  Widget _headerChip(Widget icon, String text) => Container(
+        padding: const EdgeInsets.fromLTRB(8, 3, 6, 3),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.2)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          icon,
+          const SizedBox(width: 4),
+          Text(text, style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+        ]),
+      );
 
   /// بطاقة العمّال: الأول دائم، والثاني تجربة/إيجار/دائم (المواصفات 17.1).
   Widget _buildersCard(PlayerBaseService base, GameConfigModel config, ClanService clan) {
@@ -212,14 +219,11 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                   ? null
                   : () => _run('rent', () => context.read<PlayerBaseService>().rentSecondBuilder(),
                       'العامل الثاني صار وياك لمدة $rentDays أيام!'),
-              icon: const Icon(Icons.diamond, size: 16),
+              icon: const GemIcon(size: 18),
               label: Text(clan.gems < second.rentGemPrice
                   ? 'تحتاج ${second.rentGemPrice} جوهرة للإيجار ($rentDays أيام)'
                   : '${active ? 'مدّد' : 'استأجر'} $rentDays أيام بـ${second.rentGemPrice} جوهرة'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.gem,
-                side: const BorderSide(color: AppTheme.gem),
-              ),
+              style: OutlinedButton.styleFrom(foregroundColor: AppTheme.gem),
             ),
             const SizedBox(height: 4),
             const Text('الجواهر تنكسب من المسابقات والفعاليات. وعرض العامل الدائم قريباً.',
@@ -230,31 +234,24 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     );
   }
 
-  Widget _titleRow(IconData icon, String title, int level, {String? subtitle}) {
+  Widget _titleRow(String artIcon, String title, int level, {String? subtitle, bool locked = false}) {
     return Row(
       children: [
-        Icon(icon, color: AppTheme.accent, size: 30),
-        const SizedBox(width: 10),
+        buildingPortrait(artIcon, level: level, size: 62, locked: locked),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+              Text(title, style: AppTheme.heading(fontSize: 17, color: AppTheme.textPrimary).copyWith(height: 1.3)),
               if (subtitle != null && subtitle.isNotEmpty)
                 Text(subtitle, style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+              if (level > 0)
+                Text('مستوى $level',
+                    style: AppTheme.heading(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.accent)),
             ],
           ),
         ),
-        if (level > 0)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppTheme.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text('مستوى $level',
-                style: const TextStyle(color: AppTheme.accent, fontSize: 12, fontWeight: FontWeight.bold)),
-          ),
       ],
     );
   }
@@ -306,7 +303,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _titleRow(buildingIcon('hq'), 'مركز القيادة', level, subtitle: 'يفتح المباني ويكبّر سعة الجيش'),
+          _titleRow('hq', 'مركز القيادة', level, subtitle: 'يفتح المباني ويكبّر سعة الجيش'),
           const SizedBox(height: 12),
           if (upgrade != null)
             TimedProgress(
@@ -350,7 +347,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     final children = <Widget>[
       Row(
         children: [
-          ResourceIcon(p.output, size: 16),
+          ResourceIcon(p.output, size: 22),
           const SizedBox(width: 6),
           Expanded(child: Text(rateLine, style: const TextStyle(color: AppTheme.success, fontSize: 12.5))),
         ],
@@ -384,14 +381,9 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
         Row(
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: cap <= 0 ? 0 : (accrued / cap).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: Colors.white.withValues(alpha: 0.08),
-                  valueColor: AlwaysStoppedAnimation(accrued >= cap ? AppTheme.warning : AppTheme.success),
-                ),
+              child: GameProgressBar(
+                value: cap <= 0 ? 0 : (accrued / cap).clamp(0.0, 1.0),
+                color: accrued >= cap ? AppTheme.warning : AppTheme.success,
               ),
             ),
             const SizedBox(width: 8),
@@ -414,7 +406,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
                     'جمعت $collectable $out',
                     optimistic: true,
                   ),
-          icon: ResourceIcon(p.output, size: 16),
+          icon: ResourceIcon(p.output, size: 22),
           label: Text(label),
           style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successFill, foregroundColor: Colors.white),
         ),
@@ -424,9 +416,9 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: Colors.black.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.success.withValues(alpha: 0.25)),
+        border: Border.all(color: AppTheme.success.withValues(alpha: 0.3)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
@@ -479,7 +471,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _titleRow(buildingIcon(def.icon), def.displayName, level, subtitle: def.description),
+          _titleRow(def.icon, def.displayName, level, subtitle: def.description, locked: locked),
           if (def.trainingSpeedBonusPerLevel > 0 && level > 0) ...[
             const SizedBox(height: 8),
             Text(
@@ -504,10 +496,6 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               onPressed: () => showTowerTechSheet(context),
               icon: const Icon(Icons.shield, size: 18),
               label: const Text('تقنية الأبراج'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.accent,
-                side: const BorderSide(color: AppTheme.accent),
-              ),
             ),
           ],
           if (trains && level > 0) ...[
@@ -516,10 +504,6 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
               onPressed: () => showBarracksSheet(context, def),
               icon: const Icon(Icons.military_tech, size: 18),
               label: const Text('التدريب'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.accent,
-                side: const BorderSide(color: AppTheme.accent),
-              ),
             ),
           ],
         ],
