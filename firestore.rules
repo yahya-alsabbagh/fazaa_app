@@ -74,38 +74,54 @@ service cloud.firestore {
     match /clans/{clanId} {
       allow read: if isSignedIn();
 
-      // createClan(): new clan doc, caller is leader and sole member.
+      // سقف الأعضاء: يبدأ 20 (المواصفات 14.1). `memberCap` يكتبه السيرفر وحده
+      // لاحقاً مع شجرة تحديثات العشيرة.
+      function memberCap() {
+        return resource.data.get('memberCap', 20);
+      }
+      function validProfile(d) {
+        return d.name is string && d.name.size() >= 2 && d.name.size() <= 24
+          && d.color is int
+          && (!('description' in d) || (d.description is string && d.description.size() <= 140));
+      }
+
+      // createClan(): المؤسس قائد وعضو وحيد، والحقول محصورة.
       // الضيف لا يؤسس عشيرة ولا ينضم لها (المغادرة تبقى متاحة للجميع).
       allow create: if isPhoneVerified()
+        && request.resource.data.keys().hasOnly(['name', 'color', 'description', 'leaderId', 'memberIds', 'createdAt'])
+        && validProfile(request.resource.data)
         && request.resource.data.leaderId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid];
 
-      // A member may change only the clan color (matches current
-      // _showColorPicker behavior, open to any member, not just leader).
-      // Joining/leaving may only add/remove the caller's own uid from
-      // memberIds — nothing else in the document may change.
       allow update: if isSignedIn() && (
-        (request.auth.uid in resource.data.memberIds
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color']))
+        // القائد وحده يغيّر اللون والوصف.
+        (request.auth.uid == resource.data.leaderId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color', 'description'])
+          && validProfile(request.resource.data))
         ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
           && (
-            // joinClan(): exactly one uid (the caller, not already a member) added
+            // joinClan(): يُضاف المنضم وحده، وتحت السقف.
             (isPhoneVerified()
               && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+              && request.resource.data.memberIds.size() <= memberCap()
               && request.resource.data.memberIds.hasAll(resource.data.memberIds)
               && !(request.auth.uid in resource.data.memberIds)
               && request.auth.uid in request.resource.data.memberIds)
             ||
-            // leaveClan(): exactly the caller removed
+            // leaveClan(): يُشال الخارج وحده. القائد ما يطلع والعشيرة بيها غيره.
             (resource.data.memberIds.size() == request.resource.data.memberIds.size() + 1
               && resource.data.memberIds.hasAll(request.resource.data.memberIds)
               && request.auth.uid in resource.data.memberIds
-              && !(request.auth.uid in request.resource.data.memberIds))
+              && !(request.auth.uid in request.resource.data.memberIds)
+              && request.auth.uid != resource.data.leaderId)
           ))
       );
 
-      allow delete: if false;
+      // القائد يحل العشيرة إذا بقى بيها وحده.
+      allow delete: if isSignedIn()
+        && request.auth.uid == resource.data.leaderId
+        && resource.data.memberIds == [request.auth.uid];
     }
 
     // ── territories/{hexId} ──────────────────────────────────────

@@ -66,6 +66,19 @@ class AppTheme {
   static const Color statDefense = Color(0xFF8FB3D9);
   static const Color statHealth = Color(0xFF9DBF63);
 
+  /// ألوان رايات العشائر: ألوان قماش وطلاء عسكري هادئة، بلا نيون. القائد
+  /// يختار منها، واللون يُحفظ بوثيقة العشيرة.
+  static const List<Color> clanColors = [
+    Color(0xFFB5473A), // طابوقي
+    Color(0xFF7E8C4A), // زيتوني
+    Color(0xFFC9A25A), // رملي
+    Color(0xFF5F7F95), // فولاذي
+    Color(0xFFB8743A), // نحاسي
+    Color(0xFF7D5A7A), // خمري
+    Color(0xFF4E7A6A), // صنوبري
+    Color(0xFF8A8576), // رصاصي
+  ];
+
   // ── الخطوط ───────────────────────────────────────────────
   /// العناوين بخط Changa (يدعم العربية بطابع عسكري)، والنص بخط Cairo.
   static TextStyle heading({double? fontSize, FontWeight fontWeight = FontWeight.w700, Color? color}) =>

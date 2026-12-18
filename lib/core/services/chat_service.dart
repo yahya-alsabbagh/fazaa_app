@@ -347,7 +347,7 @@ class ChatService extends ChangeNotifier {
         uid: uid,
         name: (u['playerName'] as String?)?.trim().isNotEmpty == true ? u['playerName'] as String : 'لاعب',
         level: (b['hqLevel'] as num?)?.toInt() ?? 1,
-        clanName: (u['clanName'] as String?) ?? '',
+        clanName: u['clanId'] != null ? (u['clanName'] as String?) ?? '' : '',
       );
       _players[uid] = p;
       return p;
