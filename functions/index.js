@@ -10,7 +10,7 @@ Object.assign(exports, require("./auth"));
 // حذف وثيقة اللاعب (users/{uid}) يحذف كل بياناته التابعة، أياً كانت الأداة
 // التي حذفته (اللعبة أو لوحة التحكم): أقاليمه القديمة، وقاعدته، وجيشه،
 // وعرباته، ومسيراته، والمجموعات الفرعية تحت وثيقته (تقارير المعارك، والعدّادات،
-// والرسائل)، وبياناته بالدردشة. يعمل بصلاحيات السيرفر فلا تقيّده قواعد الأمان.
+// والرسائل)، وبياناته بالدردشة، ويخرجه من عشيرته. يعمل بصلاحيات السيرفر فلا تقيّده قواعد الأمان.
 exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => {
     const uid = params.uid;
     const db = admin.firestore();
@@ -28,8 +28,9 @@ exports.cleanupOrphanedTerritories = onDeleted("users/{uid}", async (params) => 
       db.collection("armies").doc(uid).delete(),
       db.recursiveDelete(db.collection("users").doc(uid)),
       require("./chat").deleteChatUser(uid),
+      require("./clans").removeFromClans(uid),
     ]);
-    console.log(`[cleanupOrphanedTerritories] ${uid}: ${territories} territories, ${convoys} convoys, ${marches} marches, base, army, subcollections and chat data deleted`);
+    console.log(`[cleanupOrphanedTerritories] ${uid}: ${territories} territories, ${convoys} convoys, ${marches} marches, base, army, subcollections, chat data and clan membership removed`);
     return null;
   });
 

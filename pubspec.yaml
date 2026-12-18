@@ -30,7 +30,6 @@ dependencies:
   cupertino_icons: ^1.0.8
   h3_flutter: ^0.7.1
   image_picker: ^1.1.2
-  flutter_colorpicker: ^1.1.0
   shared_preferences: ^2.5.4
   firebase_core: ^4.5.0
   cloud_firestore: ^6.1.3

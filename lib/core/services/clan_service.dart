@@ -5,12 +5,27 @@ import '../models/game_rules.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 
+/// سقف أعضاء العشيرة عند التأسيس (المواصفات 14.1). يكبر لاحقاً بشجرة التحديثات.
+const int kClanMemberCapStart = 20;
+
+/// كلفة تأسيس عشيرة بالذهب.
+const int kClanCreateGoldCost = 100;
+
+/// سقف نواب القائد (المواصفات 14.2).
+const int kClanMaxDeputies = 3;
+
 class ClanService extends ChangeNotifier {
 
-  Color _clanColor = AppTheme.danger;
+  Color _clanColor = AppTheme.clanColors.first;
   String _clanName = '';
   String? _clanId;
   bool _hasClan = false;
+  String _description = '';
+  String? _leaderId;
+  List<String> _memberIds = const [];
+  List<String> _deputyIds = const [];
+  int _memberCap = kClanMemberCapStart;
+  StreamSubscription<DocumentSnapshot>? _clanSub;
   
   // Real-time User Data
   int _userGold = 0;
@@ -31,6 +46,17 @@ class ClanService extends ChangeNotifier {
   String get clanName => _clanName;
   String? get clanId => _clanId;
   bool get hasClan => _hasClan;
+  String get description => _description;
+  String? get leaderId => _leaderId;
+
+  /// الأعضاء بترتيب الانضمام (الأقدم أولاً).
+  List<String> get memberIds => _memberIds;
+  int get memberCap => _memberCap;
+  bool get isLeader => _currentUid != null && _currentUid == _leaderId;
+
+  /// النواب بترتيب التعيين: الأول يرث القيادة إذا طلع القائد.
+  List<String> get deputyIds => _deputyIds;
+  bool isDeputy(String uid) => _deputyIds.contains(uid);
   int get userGold => _userGold;
   int get userLevel => _userLevel;
   int get energy => _energy;
@@ -50,6 +76,7 @@ class ClanService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _clanSub?.cancel();
     _energyTimer?.cancel();
     super.dispose();
   }
@@ -124,9 +151,7 @@ class ClanService extends ChangeNotifier {
           if (_hasClan) {
             _listenToClanDoc(newClanId!);
           } else {
-             _clanName = '';
-             _clanColor = AppTheme.danger;
-             notifyListeners();
+            _clearClan();
           }
         }
         notifyListeners();
@@ -205,36 +230,60 @@ class ClanService extends ChangeNotifier {
   }
 
   void _listenToClanDoc(String clanDocId) {
-    FirebaseFirestore.instance
-        .collection('clans')
-        .doc(clanDocId)
-        .snapshots()
-        .listen((DocumentSnapshot snapshot) {
-      if (snapshot.exists) {
-        final data = snapshot.data() as Map<String, dynamic>;
-        _clanName = data['name'] ?? '';
-        final int colorValue = data['color'] ?? AppTheme.danger.toARGB32();
-        _clanColor = Color(colorValue);
-        // Update clan name in user document to sync with Firestore
-        if (_currentUid != null && _clanName.isNotEmpty) {
-          FirebaseFirestore.instance.collection('users').doc(_currentUid).set({
-            'clanName': _clanName,
-          }, SetOptions(merge: true));
+    _clanSub?.cancel();
+    _clanSub = FirebaseFirestore.instance.collection('clans').doc(clanDocId).snapshots().listen((snapshot) {
+      final data = snapshot.data();
+      final members = ((data?['memberIds'] as List?) ?? const []).whereType<String>().toList();
+      // العشيرة انحلّت أو اللاعب ما بقى بقائمتها: نرجعه بلا عشيرة.
+      if (data == null || !members.contains(_currentUid)) {
+        _hasClan = false;
+        _clanId = null;
+        _clearClan();
+        if (_currentUid != null) {
+          FirebaseFirestore.instance
+              .collection('users')
+              .doc(_currentUid)
+              .set({'clanId': null, 'clanName': ''}, SetOptions(merge: true))
+              .catchError((e) => debugPrint('[ClanService] clear clan: $e'));
         }
-
-        // Members list listening can be done here or in UI
-        notifyListeners();
+        return;
       }
+      _clanName = data['name'] ?? '';
+      _clanColor = Color((data['color'] as num?)?.toInt() ?? AppTheme.clanColors.first.toARGB32());
+      _description = (data['description'] as String?) ?? '';
+      _leaderId = data['leaderId'] as String?;
+      _memberIds = members;
+      _deputyIds = ((data['deputyIds'] as List?) ?? const []).whereType<String>().where(members.contains).toList();
+      _memberCap = (data['memberCap'] as num?)?.toInt() ?? kClanMemberCapStart;
+      // اسم العشيرة بوثيقة اللاعب (يبين بجنب اسمه بالدردشة).
+      if (_currentUid != null && _clanName.isNotEmpty) {
+        FirebaseFirestore.instance.collection('users').doc(_currentUid).set({
+          'clanName': _clanName,
+        }, SetOptions(merge: true));
+      }
+      notifyListeners();
     }, onError: (e) {
       debugPrint('[ClanService] Error listening to clan doc: $e');
     });
   }
 
+  void _clearClan() {
+    _clanSub?.cancel();
+    _clanSub = null;
+    _clanName = '';
+    _clanColor = AppTheme.clanColors.first;
+    _description = '';
+    _leaderId = null;
+    _memberIds = const [];
+    _deputyIds = const [];
+    _memberCap = kClanMemberCapStart;
+    notifyListeners();
+  }
+
   void _resetLocalState() {
      _clanId = null;
      _hasClan = false;
-     _clanName = '';
-     _clanColor = AppTheme.danger;
+     _clearClan();
      _userGold = 0;
      _gems = 0;
      _builders = BuildersState.empty;
@@ -242,104 +291,135 @@ class ClanService extends ChangeNotifier {
      _userLevel = 1;
   }
 
-  Future<void> updateClanColor(Color newColor) async {
-    if (_clanId == null) return;
-    
+  /// القائد يغيّر لون الراية والوصف (القواعد تمنع غيره).
+  Future<String?> updateClanProfile({required Color color, required String description}) async {
+    if (_clanId == null || !isLeader) return 'بس القائد يگدر يعدّل العشيرة';
     try {
-      await FirebaseFirestore.instance
-          .collection('clans')
-          .doc(_clanId)
-          .update({'color': newColor.toARGB32()});
-      
-      _clanColor = newColor;
-      notifyListeners();
+      await FirebaseFirestore.instance.collection('clans').doc(_clanId).update({
+        'color': color.toARGB32(),
+        'description': description.trim(),
+      });
+      return null;
     } catch (e) {
-      debugPrint('[ClanService] Update Color Error: $e');
+      debugPrint('[ClanService] Update profile error: $e');
+      return 'ما انحفظ التعديل، جرّب مرة ثانية';
     }
   }
 
-  // ── Database Operations (Phase 3, 4, 5) ──────────────────────────────────
+  /// القائد يعيّن عضواً نائباً أو يعزله. النائب الجديد ينضاف آخر القائمة.
+  Future<String?> setDeputy(String uid, bool deputy) async {
+    if (_clanId == null || !isLeader) return 'بس القائد يعيّن النواب';
+    if (deputy && _deputyIds.length >= kClanMaxDeputies) return 'الحد $kClanMaxDeputies نواب';
+    try {
+      await FirebaseFirestore.instance.collection('clans').doc(_clanId).update({
+        'deputyIds': deputy ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),
+      });
+      return null;
+    } catch (e) {
+      debugPrint('[ClanService] setDeputy error: $e');
+      return 'ما انحفظ التغيير، جرّب مرة ثانية';
+    }
+  }
 
-  Future<void> joinClan(String clanId) async {
+  // ── الانضمام والتأسيس والمغادرة ─────────────────────────────
+
+  Future<String?> joinClan(String clanId) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
+    if (user == null) return 'سجّل دخولك أولاً';
+    if (_hasClan) return 'انت بعشيرة. اطلع منها أول';
     try {
       final batch = FirebaseFirestore.instance.batch();
-      
-      final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-      final clanRef = FirebaseFirestore.instance.collection('clans').doc(clanId);
-
-      batch.update(userRef, {'clanId': clanId});
-      batch.update(clanRef, {
+      batch.set(FirebaseFirestore.instance.collection('users').doc(user.uid), {'clanId': clanId}, SetOptions(merge: true));
+      batch.update(FirebaseFirestore.instance.collection('clans').doc(clanId), {
         'memberIds': FieldValue.arrayUnion([user.uid])
       });
-
       await batch.commit();
-    } catch (e) {
+      return null;
+    } on FirebaseException catch (e) {
       debugPrint('[ClanService] Join Clan Error: $e');
+      return e.code == 'permission-denied' ? 'العشيرة ممتلئة أو ما تگدر تنضم هسه' : 'ما صار الانضمام، جرّب مرة ثانية';
     }
   }
 
-  Future<bool> createClan(String name, Color color) async {
+  Future<String?> createClan(String name, Color color, {String description = ''}) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return false;
-
-    if (_userGold >= 100) {
-      try {
-        final batch = FirebaseFirestore.instance.batch();
-        
-        final newClanRef = FirebaseFirestore.instance.collection('clans').doc();
-        final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-
-        // 1. Create Clan Document
-        batch.set(newClanRef, {
-          'name': name,
-          'color': color.toARGB32(),
-          'leaderId': user.uid,
-          'memberIds': [user.uid],
-          'territories': 0, // Default start
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-
-        // 2. Update User Document (Deduct gold & set clanId)
-        batch.update(userRef, {
-          'clanId': newClanRef.id,
-          'gold': FieldValue.increment(-100),
-        });
-
-        await batch.commit();
-        return true;
-      } catch (e) {
-        debugPrint('[ClanService] Create Clan Error: $e');
-        return false;
-      }
-    }
-    return false; // Not enough gold
-  }
-
-  Future<void> leaveClan() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || _clanId == null) return;
-
+    if (user == null) return 'سجّل دخولك أولاً';
+    final clean = name.trim();
+    if (clean.length < 2 || clean.length > 24) return 'اسم العشيرة من 2 إلى 24 حرف';
+    if (_userGold < kClanCreateGoldCost) return 'ما عندك ذهب كافي (تحتاج $kClanCreateGoldCost)';
     try {
       final batch = FirebaseFirestore.instance.batch();
-      
-      final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-      final clanRef = FirebaseFirestore.instance.collection('clans').doc(_clanId);
-
-      batch.update(userRef, {'clanId': null});
-      batch.update(clanRef, {
-        'memberIds': FieldValue.arrayRemove([user.uid])
+      final newClanRef = FirebaseFirestore.instance.collection('clans').doc();
+      batch.set(newClanRef, {
+        'name': clean,
+        'color': color.toARGB32(),
+        'description': description.trim(),
+        'leaderId': user.uid,
+        'memberIds': [user.uid],
+        'createdAt': FieldValue.serverTimestamp(),
       });
-      // (Optional future Logic: If no members left or leader leaves, dissolve clan or transfer leadership).
-
+      batch.update(FirebaseFirestore.instance.collection('users').doc(user.uid), {
+        'clanId': newClanRef.id,
+        'gold': FieldValue.increment(-kClanCreateGoldCost),
+      });
       await batch.commit();
-      _resetLocalState();
-      notifyListeners();
+      return null;
+    } catch (e) {
+      debugPrint('[ClanService] Create Clan Error: $e');
+      return 'ما تأسست العشيرة، جرّب مرة ثانية';
+    }
+  }
+
+  /// المغادرة. القائد يطلع إذا عنده نائب، والقيادة تنتقل لأول نائب. إذا بقى
+  /// وحده تنحل العشيرة.
+  Future<String?> leaveClan() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final clanId = _clanId;
+    if (user == null || clanId == null) return null;
+    final alone = _memberIds.length <= 1;
+    if (isLeader && !alone && _deputyIds.isEmpty) return 'عيّن نائب أول، حتى تنتقل له القيادة';
+    final db = FirebaseFirestore.instance;
+    final clanRef = db.collection('clans').doc(clanId);
+    final userRef = db.collection('users').doc(user.uid);
+    try {
+      await db.runTransaction((tx) async {
+        final snap = await tx.get(clanRef);
+        final data = snap.data();
+        tx.set(userRef, {'clanId': null, 'clanName': ''}, SetOptions(merge: true));
+        if (data == null) return;
+        final members = ((data['memberIds'] as List?) ?? const []).whereType<String>().toList();
+        final deputies = ((data['deputyIds'] as List?) ?? const []).whereType<String>().toList();
+        if (!members.contains(user.uid)) return;
+        if (members.length == 1) {
+          tx.delete(clanRef);
+          return;
+        }
+        final update = <String, dynamic>{
+          'memberIds': members.where((m) => m != user.uid).toList(),
+        };
+        if (data['leaderId'] == user.uid) {
+          if (deputies.isEmpty) throw StateError('no-deputy');
+          update['leaderId'] = deputies.first;
+          update['deputyIds'] = deputies.skip(1).toList();
+        } else if (data.containsKey('deputyIds')) {
+          update['deputyIds'] = deputies.where((d) => d != user.uid).toList();
+        }
+        tx.update(clanRef, update);
+      });
+      _resetClanOnly();
+      return null;
+    } on StateError {
+      return 'عيّن نائب أول، حتى تنتقل له القيادة';
     } catch (e) {
       debugPrint('[ClanService] Leave Clan Error: $e');
+      return 'ما صارت المغادرة، جرّب مرة ثانية';
     }
+  }
+
+  void _resetClanOnly() {
+    _clanId = null;
+    _hasClan = false;
+    _clearClan();
   }
 
   Future<void> deductEnergyAndIncrementCapture() async {
