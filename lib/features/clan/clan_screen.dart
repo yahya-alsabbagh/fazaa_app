@@ -239,11 +239,18 @@ class _ClanHomeState extends State<_ClanHome> {
         builder: (context, snap) {
           final players = snap.data;
           final byUid = {for (final p in players ?? const <ChatPlayer>[]) p.uid: p};
+          // القائد، ثم النواب بترتيب تعيينهم، ثم البقية حسب المستوى.
+          int order(String uid) {
+            if (uid == clan.leaderId) return -1;
+            final d = clan.deputyIds.indexOf(uid);
+            return d >= 0 ? d : kClanMaxDeputies;
+          }
           final sorted = [...members]..sort((a, b) {
-              if (a == clan.leaderId) return -1;
-              if (b == clan.leaderId) return 1;
+              final byRank = order(a).compareTo(order(b));
+              if (byRank != 0) return byRank;
               return (byUid[b]?.level ?? 0).compareTo(byUid[a]?.level ?? 0);
             });
+          final successor = clan.deputyIds.isEmpty ? null : byUid[clan.deputyIds.first]?.name;
           final avgHq = players == null || players.isEmpty
               ? null
               : (players.fold<int>(0, (s, p) => s + p.level) / players.length).round();
@@ -278,17 +285,29 @@ class _ClanHomeState extends State<_ClanHome> {
               const _ClanChatButton(),
               const SizedBox(height: 14),
               SectionLabel('الأعضاء (${members.length})'),
+              if (clan.isLeader && members.length > 1) ...[
+                const Text(
+                  'عيّن حتى 3 نواب من زر الإدارة جنب العضو. النائب الأول يستلم القيادة إذا طلعت أو انحذف حسابك.',
+                  style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+              ],
               for (final uid in sorted) ...[
                 _MemberCard(
                   uid: uid,
                   player: byUid[uid],
-                  isLeader: uid == clan.leaderId,
+                  rank: uid == clan.leaderId
+                      ? _Rank.leader
+                      : clan.isDeputy(uid)
+                          ? _Rank.deputy
+                          : _Rank.member,
                   isMe: uid == me,
+                  canManage: clan.isLeader && uid != me,
                 ),
                 const SizedBox(height: 8),
               ],
               const SizedBox(height: 14),
-              const _LeaveButton(),
+              _LeaveButton(successorName: successor),
             ],
           );
         },
@@ -483,12 +502,23 @@ class _ClanChatButton extends StatelessWidget {
   }
 }
 
+enum _Rank { leader, deputy, member }
+
 class _MemberCard extends StatelessWidget {
   final String uid;
   final ChatPlayer? player;
-  final bool isLeader;
+  final _Rank rank;
   final bool isMe;
-  const _MemberCard({required this.uid, required this.player, required this.isLeader, required this.isMe});
+
+  /// القائد يشوف زر إدارة على بقية الأعضاء (تعيين النائب وعزله).
+  final bool canManage;
+  const _MemberCard({
+    required this.uid,
+    required this.player,
+    required this.rank,
+    required this.isMe,
+    required this.canManage,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -527,7 +557,7 @@ class _MemberCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      _RankChip(leader: isLeader),
+                      _RankChip(rank: rank),
                       const SizedBox(width: 8),
                       StreamBuilder<bool>(
                         stream: chat.isOnline(uid),
@@ -545,7 +575,14 @@ class _MemberCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (!isMe) const Icon(Icons.chevron_left, color: AppTheme.textMuted),
+            if (canManage)
+              IconButton(
+                tooltip: 'إدارة العضو',
+                icon: const Icon(Icons.manage_accounts, color: AppTheme.accent),
+                onPressed: () => _showMemberActions(context, uid, player?.name ?? '', rank),
+              )
+            else if (!isMe)
+              const Icon(Icons.chevron_left, color: AppTheme.textMuted),
           ],
         ),
       ),
@@ -554,12 +591,16 @@ class _MemberCard extends StatelessWidget {
 }
 
 class _RankChip extends StatelessWidget {
-  final bool leader;
-  const _RankChip({required this.leader});
+  final _Rank rank;
+  const _RankChip({required this.rank});
 
   @override
   Widget build(BuildContext context) {
-    final color = leader ? AppTheme.gold : AppTheme.textMuted;
+    final (color, icon, label) = switch (rank) {
+      _Rank.leader => (AppTheme.gold, Icons.workspace_premium, 'القائد'),
+      _Rank.deputy => (AppTheme.accent, Icons.military_tech, 'نائب'),
+      _Rank.member => (AppTheme.textMuted, Icons.shield_outlined, 'عضو'),
+    };
     return Container(
       padding: const EdgeInsets.fromLTRB(7, 1, 7, 2),
       decoration: BoxDecoration(
@@ -570,32 +611,95 @@ class _RankChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(leader ? Icons.workspace_premium : Icons.shield_outlined, size: 13, color: color),
+          Icon(icon, size: 13, color: color),
           const SizedBox(width: 3),
-          Text(leader ? 'القائد' : 'عضو', style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          Text(label, style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w700)),
         ],
       ),
     );
   }
 }
 
+/// ورقة إدارة العضو للقائد: ورقة اللاعب، وتعيين النائب أو عزله.
+void _showMemberActions(BuildContext context, String uid, String name, _Rank rank) {
+  final clan = context.read<ClanService>();
+  final deputy = rank == _Rank.deputy;
+  final full = !deputy && clan.deputyIds.length >= kClanMaxDeputies;
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => GameSheetFrame(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetTitle(
+              leading: const GameEmblem(icon: Icons.manage_accounts, size: 40),
+              title: name.isEmpty ? 'عضو' : name,
+              subtitle: deputy ? 'نائب القائد' : 'عضو',
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: full
+                  ? null
+                  : () async {
+                      Navigator.pop(ctx);
+                      final err = await clan.setDeputy(uid, !deputy);
+                      if (context.mounted) {
+                        _toast(context, err ?? (deputy ? 'انعزل من النيابة' : 'صار نائب'));
+                      }
+                    },
+              icon: Icon(deputy ? Icons.remove_moderator : Icons.military_tech),
+              label: Text(deputy ? 'اعزله من النيابة' : 'عيّنه نائب'),
+              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            ),
+            if (full) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'عندك 3 نواب. اعزل واحد أول.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
+              ),
+            ],
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                showPlayerSheet(context, uid);
+              },
+              icon: const Icon(Icons.person),
+              label: const Text('ورقة اللاعب'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _LeaveButton extends StatelessWidget {
-  const _LeaveButton();
+  /// اسم أول نائب، اللي يستلم القيادة إذا طلع القائد.
+  final String? successorName;
+  const _LeaveButton({required this.successorName});
 
   @override
   Widget build(BuildContext context) {
     final clan = context.watch<ClanService>();
     final alone = clan.memberIds.length <= 1;
-    if (clan.isLeader && !alone) {
+    if (clan.isLeader && !alone && clan.deputyIds.isEmpty) {
       return const Text(
-        'انت قائد العشيرة: ما تگدر تطلع منها والجماعة بيها.',
+        'انت قائد العشيرة: عيّن نائب حتى تگدر تطلع، والقيادة تنتقل له.',
         textAlign: TextAlign.center,
         style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
       );
     }
     final dissolve = clan.isLeader && alone;
+    final handover = clan.isLeader && !alone;
     return OutlinedButton.icon(
-      onPressed: () => _confirmLeave(context, dissolve),
+      onPressed: () => _confirmLeave(context, dissolve, handover),
       icon: Icon(dissolve ? Icons.flag_outlined : Icons.logout, color: AppTheme.danger),
       label: Text(dissolve ? 'حل العشيرة' : 'مغادرة العشيرة', style: const TextStyle(color: AppTheme.danger)),
       style: OutlinedButton.styleFrom(
@@ -605,7 +709,7 @@ class _LeaveButton extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmLeave(BuildContext context, bool dissolve) async {
+  Future<void> _confirmLeave(BuildContext context, bool dissolve, bool handover) async {
     final yes = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -619,7 +723,11 @@ class _LeaveButton extends StatelessWidget {
               SheetTitle(
                 leading: const GameEmblem(icon: Icons.warning_amber_rounded, size: 40),
                 title: dissolve ? 'تحل العشيرة؟' : 'تطلع من العشيرة؟',
-                subtitle: dissolve ? 'انت آخر واحد بيها، فراح تنحذف.' : 'تقدر تنضم لعشيرة ثانية بعدين.',
+                subtitle: dissolve
+                    ? 'انت آخر واحد بيها، فراح تنحذف.'
+                    : handover
+                        ? 'القيادة تنتقل لنائبك ${successorName ?? ''}.'
+                        : 'تقدر تنضم لعشيرة ثانية بعدين.',
               ),
               const SizedBox(height: 12),
               const Text(

@@ -93,29 +93,57 @@ service cloud.firestore {
         && request.resource.data.leaderId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid];
 
+      // النواب: حتى 3 (المواصفات 14.2)، من الأعضاء، بلا تكرار، والقائد مو منهم.
+      function validDeputies(d) {
+        return !('deputyIds' in d) || (d.deputyIds is list
+          && d.deputyIds.size() <= 3
+          && d.deputyIds.toSet().size() == d.deputyIds.size()
+          && d.memberIds.hasAll(d.deputyIds)
+          && !(d.leaderId in d.deputyIds));
+      }
+      function oldDeputies() {
+        return resource.data.get('deputyIds', []);
+      }
+      function newDeputies() {
+        return request.resource.data.get('deputyIds', []);
+      }
+      // المغادر وحده يُشال من الأعضاء.
+      function callerRemoved() {
+        return resource.data.memberIds.size() == request.resource.data.memberIds.size() + 1
+          && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+          && request.auth.uid in resource.data.memberIds
+          && !(request.auth.uid in request.resource.data.memberIds);
+      }
+
       allow update: if isSignedIn() && (
-        // القائد وحده يغيّر اللون والوصف.
+        // القائد وحده يغيّر اللون والوصف، ويعيّن النواب ويعزلهم.
         (request.auth.uid == resource.data.leaderId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color', 'description'])
-          && validProfile(request.resource.data))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color', 'description', 'deputyIds'])
+          && validProfile(request.resource.data)
+          && validDeputies(request.resource.data))
         ||
+        // joinClan(): يُضاف المنضم وحده، وتحت السقف.
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
-          && (
-            // joinClan(): يُضاف المنضم وحده، وتحت السقف.
-            (isPhoneVerified()
-              && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
-              && request.resource.data.memberIds.size() <= memberCap()
-              && request.resource.data.memberIds.hasAll(resource.data.memberIds)
-              && !(request.auth.uid in resource.data.memberIds)
-              && request.auth.uid in request.resource.data.memberIds)
-            ||
-            // leaveClan(): يُشال الخارج وحده. القائد ما يطلع والعشيرة بيها غيره.
-            (resource.data.memberIds.size() == request.resource.data.memberIds.size() + 1
-              && resource.data.memberIds.hasAll(request.resource.data.memberIds)
-              && request.auth.uid in resource.data.memberIds
-              && !(request.auth.uid in request.resource.data.memberIds)
-              && request.auth.uid != resource.data.leaderId)
-          ))
+          && isPhoneVerified()
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+          && request.resource.data.memberIds.size() <= memberCap()
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && !(request.auth.uid in resource.data.memberIds)
+          && request.auth.uid in request.resource.data.memberIds)
+        ||
+        // leaveClan() لغير القائد: يُشال من الأعضاء ومن النواب.
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'deputyIds'])
+          && request.auth.uid != resource.data.leaderId
+          && callerRemoved()
+          && newDeputies() == oldDeputies().removeAll([request.auth.uid]))
+        ||
+        // leaveClan() للقائد: يطلع إذا عنده نائب، والقيادة تنتقل لأول نائب.
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'deputyIds', 'leaderId'])
+          && request.auth.uid == resource.data.leaderId
+          && oldDeputies().size() > 0
+          && callerRemoved()
+          && request.resource.data.leaderId == oldDeputies()[0]
+          && newDeputies() == oldDeputies().removeAll([oldDeputies()[0]]))
       );
 
       // القائد يحل العشيرة إذا بقى بيها وحده.

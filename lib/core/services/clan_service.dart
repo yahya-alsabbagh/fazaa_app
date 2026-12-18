@@ -11,6 +11,9 @@ const int kClanMemberCapStart = 20;
 /// كلفة تأسيس عشيرة بالذهب.
 const int kClanCreateGoldCost = 100;
 
+/// سقف نواب القائد (المواصفات 14.2).
+const int kClanMaxDeputies = 3;
+
 class ClanService extends ChangeNotifier {
 
   Color _clanColor = AppTheme.clanColors.first;
@@ -20,6 +23,7 @@ class ClanService extends ChangeNotifier {
   String _description = '';
   String? _leaderId;
   List<String> _memberIds = const [];
+  List<String> _deputyIds = const [];
   int _memberCap = kClanMemberCapStart;
   StreamSubscription<DocumentSnapshot>? _clanSub;
   
@@ -49,6 +53,10 @@ class ClanService extends ChangeNotifier {
   List<String> get memberIds => _memberIds;
   int get memberCap => _memberCap;
   bool get isLeader => _currentUid != null && _currentUid == _leaderId;
+
+  /// النواب بترتيب التعيين: الأول يرث القيادة إذا طلع القائد.
+  List<String> get deputyIds => _deputyIds;
+  bool isDeputy(String uid) => _deputyIds.contains(uid);
   int get userGold => _userGold;
   int get userLevel => _userLevel;
   int get energy => _energy;
@@ -245,6 +253,7 @@ class ClanService extends ChangeNotifier {
       _description = (data['description'] as String?) ?? '';
       _leaderId = data['leaderId'] as String?;
       _memberIds = members;
+      _deputyIds = ((data['deputyIds'] as List?) ?? const []).whereType<String>().where(members.contains).toList();
       _memberCap = (data['memberCap'] as num?)?.toInt() ?? kClanMemberCapStart;
       // اسم العشيرة بوثيقة اللاعب (يبين بجنب اسمه بالدردشة).
       if (_currentUid != null && _clanName.isNotEmpty) {
@@ -266,6 +275,7 @@ class ClanService extends ChangeNotifier {
     _description = '';
     _leaderId = null;
     _memberIds = const [];
+    _deputyIds = const [];
     _memberCap = kClanMemberCapStart;
     notifyListeners();
   }
@@ -293,6 +303,21 @@ class ClanService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[ClanService] Update profile error: $e');
       return 'ما انحفظ التعديل، جرّب مرة ثانية';
+    }
+  }
+
+  /// القائد يعيّن عضواً نائباً أو يعزله. النائب الجديد ينضاف آخر القائمة.
+  Future<String?> setDeputy(String uid, bool deputy) async {
+    if (_clanId == null || !isLeader) return 'بس القائد يعيّن النواب';
+    if (deputy && _deputyIds.length >= kClanMaxDeputies) return 'الحد $kClanMaxDeputies نواب';
+    try {
+      await FirebaseFirestore.instance.collection('clans').doc(_clanId).update({
+        'deputyIds': deputy ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),
+      });
+      return null;
+    } catch (e) {
+      debugPrint('[ClanService] setDeputy error: $e');
+      return 'ما انحفظ التغيير، جرّب مرة ثانية';
     }
   }
 
@@ -345,27 +370,46 @@ class ClanService extends ChangeNotifier {
     }
   }
 
-  /// المغادرة. القائد ما يطلع والعشيرة بيها غيره؛ إذا بقى وحده تنحل العشيرة.
+  /// المغادرة. القائد يطلع إذا عنده نائب، والقيادة تنتقل لأول نائب. إذا بقى
+  /// وحده تنحل العشيرة.
   Future<String?> leaveClan() async {
     final user = FirebaseAuth.instance.currentUser;
     final clanId = _clanId;
     if (user == null || clanId == null) return null;
     final alone = _memberIds.length <= 1;
-    if (isLeader && !alone) return 'انت القائد. ما تگدر تطلع والعشيرة بيها أعضاء';
+    if (isLeader && !alone && _deputyIds.isEmpty) return 'عيّن نائب أول، حتى تنتقل له القيادة';
+    final db = FirebaseFirestore.instance;
+    final clanRef = db.collection('clans').doc(clanId);
+    final userRef = db.collection('users').doc(user.uid);
     try {
-      final batch = FirebaseFirestore.instance.batch();
-      final clanRef = FirebaseFirestore.instance.collection('clans').doc(clanId);
-      batch.set(FirebaseFirestore.instance.collection('users').doc(user.uid), {'clanId': null, 'clanName': ''}, SetOptions(merge: true));
-      if (isLeader && alone) {
-        batch.delete(clanRef);
-      } else {
-        batch.update(clanRef, {
-          'memberIds': FieldValue.arrayRemove([user.uid])
-        });
-      }
-      await batch.commit();
+      await db.runTransaction((tx) async {
+        final snap = await tx.get(clanRef);
+        final data = snap.data();
+        tx.set(userRef, {'clanId': null, 'clanName': ''}, SetOptions(merge: true));
+        if (data == null) return;
+        final members = ((data['memberIds'] as List?) ?? const []).whereType<String>().toList();
+        final deputies = ((data['deputyIds'] as List?) ?? const []).whereType<String>().toList();
+        if (!members.contains(user.uid)) return;
+        if (members.length == 1) {
+          tx.delete(clanRef);
+          return;
+        }
+        final update = <String, dynamic>{
+          'memberIds': members.where((m) => m != user.uid).toList(),
+        };
+        if (data['leaderId'] == user.uid) {
+          if (deputies.isEmpty) throw StateError('no-deputy');
+          update['leaderId'] = deputies.first;
+          update['deputyIds'] = deputies.skip(1).toList();
+        } else if (data.containsKey('deputyIds')) {
+          update['deputyIds'] = deputies.where((d) => d != user.uid).toList();
+        }
+        tx.update(clanRef, update);
+      });
       _resetClanOnly();
       return null;
+    } on StateError {
+      return 'عيّن نائب أول، حتى تنتقل له القيادة';
     } catch (e) {
       debugPrint('[ClanService] Leave Clan Error: $e');
       return 'ما صارت المغادرة، جرّب مرة ثانية';
