@@ -225,7 +225,7 @@ class MarkerGenerator {
     String text, {
     double fontSize = 22,
     Color textColor = Colors.white,
-    Color backgroundColor = const Color(0xEB15130E),
+    Color backgroundColor = const Color(0xEB1A4272),
   }) async {
     final textPainter = TextPainter(
       text: TextSpan(

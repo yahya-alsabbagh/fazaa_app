@@ -101,7 +101,7 @@ class _Placeholder extends StatelessWidget {
           children: [
             GameEmblem(icon: icon, size: 52),
             const SizedBox(height: 10),
-            Text(title, style: AppTheme.heading(fontSize: 18, color: AppTheme.goldLight)),
+            Text(title, style: AppTheme.heading(fontSize: 18, color: AppTheme.titleInk)),
             const SizedBox(height: 6),
             Text(body, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13.5)),
             if (action != null) ...[const SizedBox(height: 14), action!],
@@ -122,8 +122,8 @@ class _RoomHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: const BoxDecoration(
-        color: AppTheme.surfaceDark,
-        border: Border(bottom: BorderSide(color: AppTheme.frameDark)),
+        color: AppTheme.surface,
+        border: Border(bottom: BorderSide(color: AppTheme.panelEdge)),
       ),
       child: Row(
         children: [
@@ -342,7 +342,7 @@ class _PlayerTile extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(p?.name ?? '...',
-                                overflow: TextOverflow.ellipsis, style: AppTheme.heading(fontSize: 15.5, color: AppTheme.goldLight)),
+                                overflow: TextOverflow.ellipsis, style: AppTheme.heading(fontSize: 15.5, color: AppTheme.titleInk)),
                           ),
                           if (p != null) ...[const SizedBox(width: 6), LevelBadge(p.level)],
                         ],
@@ -466,7 +466,7 @@ class _PrivacySheet extends StatelessWidget {
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: !chat.hideOnline,
-              activeThumbColor: AppTheme.goldLight,
+              activeThumbColor: Colors.white,
               activeTrackColor: AppTheme.success,
               title: const Text('أظهرني متصل'),
               subtitle: const Text('إذا طفيتها، محد يشوفك متصل ولا تطلع بقائمة القريبين.',
@@ -503,7 +503,7 @@ class _PrivacySheet extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: Row(
                       children: [
-                        Expanded(child: Text(snap.data?.name ?? '...', style: AppTheme.heading(fontSize: 15, color: AppTheme.goldLight))),
+                        Expanded(child: Text(snap.data?.name ?? '...', style: AppTheme.heading(fontSize: 15, color: AppTheme.titleInk))),
                         OutlinedButton(onPressed: () => chat.setBlocked(uid, false), child: const Text('شيل الحظر')),
                       ],
                     ),

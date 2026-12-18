@@ -146,7 +146,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       radius: 0.95,
-                      colors: [Color(0x00000000), Color(0x00000000), Color(0x8C000000)],
+                      colors: [Color(0x00000000), Color(0x00000000), Color(0x590B2440)],
                       stops: [0, 0.55, 1],
                     ),
                   ),
@@ -318,14 +318,14 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
     Widget chip(Widget icon, String text) => Container(
           padding: const EdgeInsets.fromLTRB(8, 2, 5, 2),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.5),
+            color: AppTheme.headerBottom.withValues(alpha: 0.88),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.18)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             icon,
             const SizedBox(width: 4),
-            Text(text, style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+            Text(text, style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.onHeader)),
           ]),
         );
     return SafeArea(
@@ -343,9 +343,7 @@ class _BaseViewScreenState extends State<BaseViewScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('قاعدتي',
-                      style: AppTheme.heading(fontSize: 19, color: AppTheme.goldLight).copyWith(
-                        shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
-                      )),
+                      style: AppTheme.heading(fontSize: 19, color: AppTheme.titleInk)),
                 ),
                 chip(const GemIcon(size: 18), '${clan.gems}'),
                 const SizedBox(width: 6),
@@ -736,10 +734,10 @@ class _NameTag extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppTheme.panelTop.withValues(alpha: 0.95), AppTheme.frameDark.withValues(alpha: 0.95)],
+          colors: [AppTheme.headerTop.withValues(alpha: 0.95), AppTheme.headerBottom.withValues(alpha: 0.95)],
         ),
         borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: (dimmed ? Colors.white24 : AppTheme.accent).withValues(alpha: 0.7)),
+        border: Border.all(color: Colors.white.withValues(alpha: dimmed ? 0.25 : 0.6)),
         boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 4, offset: Offset(0, 2))],
       ),
       child: Column(
@@ -754,7 +752,7 @@ class _NameTag extends StatelessWidget {
                     style: AppTheme.heading(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: dimmed ? Colors.white60 : AppTheme.textPrimary)
+                            color: dimmed ? AppTheme.onHeaderMuted : AppTheme.onHeader)
                         .copyWith(height: 1.3)),
               ),
               if (level > 0) ...[
@@ -764,7 +762,7 @@ class _NameTag extends StatelessWidget {
             ],
           ),
           if (note != null)
-            Text(note!, style: TextStyle(color: dimmed ? Colors.white54 : AppTheme.accent, fontSize: 9.5)),
+            Text(note!, style: TextStyle(color: dimmed ? AppTheme.onHeaderMuted : AppTheme.goldLight, fontSize: 9.5)),
           if (progress != null) ...[
             const SizedBox(height: 3),
             SizedBox(width: 70, child: GameProgressBar(value: progress!, height: 6, color: AppTheme.warning)),

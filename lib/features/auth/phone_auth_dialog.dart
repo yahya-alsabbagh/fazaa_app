@@ -320,12 +320,12 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
       prefixIcon: icon == null ? null : Icon(icon, color: AppTheme.accent, size: 20),
       suffixIcon: suffix,
       hintText: hint,
-      hintStyle: TextStyle(color: Colors.white38, letterSpacing: letterSpacing),
+      hintStyle: TextStyle(color: AppTheme.textMuted, letterSpacing: letterSpacing),
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.05),
+      fillColor: AppTheme.surfaceRaised,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Colors.white12),
+        borderSide: const BorderSide(color: AppTheme.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
@@ -340,14 +340,14 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
       controller: controller,
       obscureText: _obscurePassword,
       textDirection: TextDirection.ltr,
-      style: const TextStyle(color: Colors.white),
+      style: const TextStyle(color: AppTheme.textPrimary),
       decoration: _fieldDecoration(
         hint: hint,
         icon: Icons.lock_outline,
         suffix: IconButton(
           icon: Icon(
             _obscurePassword ? Icons.visibility_off : Icons.visibility,
-            color: Colors.white38,
+            color: AppTheme.textMuted,
             size: 20,
           ),
           onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -374,7 +374,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
 
     return PointerInterceptor(
       child: Dialog(
-        backgroundColor: AppTheme.surfaceDark,
+        backgroundColor: AppTheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: AppTheme.accent, width: 2),
@@ -389,13 +389,13 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
               const SizedBox(height: 16),
               Text(
                 _title,
-                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                style: const TextStyle(color: AppTheme.textPrimary, fontSize: 20, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
               Text(
                 _subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
+                style: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
               ),
               const SizedBox(height: 20),
 
@@ -422,7 +422,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.white),
+                  style: const TextStyle(color: AppTheme.textPrimary),
                   decoration: _fieldDecoration(hint: '07xxxxxxxxx', icon: Icons.phone_android),
                 ),
                 const SizedBox(height: 12),
@@ -430,7 +430,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                 const SizedBox(height: 8),
                 const Text(
                   'إذا لم يكن لديك حساب، سيتم إرسال كود الواتساب تلقائياً.',
-                  style: TextStyle(color: Colors.white30, fontSize: 11),
+                  style: TextStyle(color: AppTheme.textMuted, fontSize: 11),
                   textAlign: TextAlign.center,
                 ),
               ] else ...[
@@ -440,7 +440,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.center,
                   maxLength: 6,
-                  style: const TextStyle(color: Colors.white, fontSize: 24, letterSpacing: 8),
+                  style: const TextStyle(color: AppTheme.textPrimary, fontSize: 24, letterSpacing: 8),
                   decoration: _fieldDecoration(
                     hint: '------',
                     focusColor: AppTheme.success,
@@ -459,7 +459,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                         ? 'إعادة الإرسال بعد $_resendSecondsLeft ثانية'
                         : 'إعادة إرسال الرمز',
                     style: TextStyle(
-                      color: _resendSecondsLeft > 0 ? Colors.white30 : AppTheme.success,
+                      color: _resendSecondsLeft > 0 ? AppTheme.textMuted : AppTheme.success,
                       fontSize: 13,
                     ),
                   ),
@@ -473,7 +473,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isOtp ? AppTheme.success : AppTheme.accent,
-                    foregroundColor: Colors.black,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -482,7 +482,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
                       : Text(
                           isOtp ? 'تأكيد' : 'دخول',
@@ -508,7 +508,7 @@ class _PhoneAuthDialogState extends State<PhoneAuthDialog> {
                           Navigator.of(context).pop(false);
                         }
                       },
-                child: Text(isOtp ? 'رجوع' : 'إلغاء', style: const TextStyle(color: Colors.white54)),
+                child: Text(isOtp ? 'رجوع' : 'إلغاء', style: const TextStyle(color: AppTheme.textMuted)),
               ),
             ],
           ),

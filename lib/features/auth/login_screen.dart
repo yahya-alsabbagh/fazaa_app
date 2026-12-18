@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             Transform.translate(
                               offset: const Offset(0, 4),
                               child: Text('فزعة',
-                                  style: AppTheme.heading(fontSize: 72, color: Colors.black.withValues(alpha: 0.6))
+                                  style: AppTheme.heading(fontSize: 72, color: AppTheme.frameDark.withValues(alpha: 0.55))
                                       .copyWith(height: 1.1)),
                             ),
                             ShaderMask(
@@ -108,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     child: Text(
                       'مستقبل الشوارع القديمة',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: Colors.white70,
+                        color: AppTheme.textMuted,
                         fontSize: 20,
                         fontWeight: FontWeight.w500,
                       ),
@@ -212,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     child: Text(
                       'Published by SSPiq | شركة التسوق الذكي',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white38,
+                        color: AppTheme.textMuted,
                         fontSize: 10,
                       ),
                     ),

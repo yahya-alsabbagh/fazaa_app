@@ -267,7 +267,7 @@ class _MessageRow extends StatelessWidget {
                       Flexible(
                         child: Text(p?.name ?? '...',
                             overflow: TextOverflow.ellipsis,
-                            style: AppTheme.heading(fontSize: 13, color: AppTheme.goldLight)),
+                            style: AppTheme.heading(fontSize: 13, color: AppTheme.titleInk)),
                       ),
                       if (p != null) ...[const SizedBox(width: 5), LevelBadge(p.level, fontSize: 10)],
                     ],
@@ -321,7 +321,7 @@ class _Avatar extends StatelessWidget {
         gradient: const RadialGradient(colors: [AppTheme.portraitGlow, AppTheme.portraitEdge]),
         border: Border.all(color: AppTheme.accent, width: 1.5),
       ),
-      child: Icon(Icons.person, color: AppTheme.goldLight, size: size * 0.6),
+      child: Icon(Icons.person, color: AppTheme.titleInk, size: size * 0.6),
     );
   }
 }
@@ -343,7 +343,7 @@ class _Bubble extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: mine
-              ? [AppTheme.successFill, AppTheme.successFillDark]
+              ? const [Color(0xFFDDF0FF), Color(0xFFC3E0FA)]
               : [AppTheme.panelTop, AppTheme.panelBottom],
         ),
         borderRadius: BorderRadiusDirectional.only(
@@ -352,7 +352,7 @@ class _Bubble extends StatelessWidget {
           bottomStart: r,
           bottomEnd: r,
         ),
-        border: Border.all(color: AppTheme.frameDark, width: 1.2),
+        border: Border.all(color: AppTheme.panelEdge, width: 1.2),
         boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 4, offset: Offset(0, 2))],
       ),
       child: Column(
@@ -385,11 +385,11 @@ class _StickerBody extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
               decoration: BoxDecoration(
-                color: AppTheme.frameDark,
+                color: AppTheme.headerBottom,
                 borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: AppTheme.accent, width: 1.4),
+                border: Border.all(color: Colors.white, width: 1.4),
               ),
-              child: Text(sticker.caption, style: AppTheme.heading(fontSize: 14, color: AppTheme.goldLight)),
+              child: Text(sticker.caption, style: AppTheme.heading(fontSize: 14, color: AppTheme.onHeader)),
             ),
           ),
         ],
@@ -480,7 +480,7 @@ class _Composer extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(8, 8, 8, 8 + MediaQuery.of(context).padding.bottom),
       decoration: const BoxDecoration(
         color: AppTheme.panelBottom,
-        border: Border(top: BorderSide(color: AppTheme.frameDark, width: 1.5)),
+        border: Border(top: BorderSide(color: AppTheme.panelEdge, width: 1.5)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -540,8 +540,8 @@ class _StickerPicker extends StatelessWidget {
     return Container(
       height: 200,
       decoration: const BoxDecoration(
-        color: AppTheme.surfaceDark,
-        border: Border(top: BorderSide(color: AppTheme.frameDark, width: 1.5)),
+        color: AppTheme.surface,
+        border: Border(top: BorderSide(color: AppTheme.panelEdge, width: 1.5)),
       ),
       child: GridView.count(
         crossAxisCount: 3,
@@ -556,7 +556,7 @@ class _StickerPicker extends StatelessWidget {
               child: Column(
                 children: [
                   Expanded(child: Image.asset(s.image, fit: BoxFit.contain)),
-                  Text(s.caption, style: AppTheme.heading(fontSize: 12.5, color: AppTheme.goldLight)),
+                  Text(s.caption, style: AppTheme.heading(fontSize: 12.5, color: AppTheme.titleInk)),
                 ],
               ),
             ),

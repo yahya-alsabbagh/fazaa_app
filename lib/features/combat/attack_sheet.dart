@@ -155,7 +155,7 @@ class _EnemyBaseSheetState extends State<EnemyBaseSheet> {
                 fallbackIcon: Icons.fort,
                 size: 58,
                 level: target.hqLevel,
-                tint: const Color(0xFF6A4A3C),
+                tint: const Color(0xFFF8E3DD),
               ),
               title: target.playerName,
               subtitle: 'مركز القيادة مستوى ${target.hqLevel}'
@@ -264,11 +264,11 @@ class _EnemyBaseSheetState extends State<EnemyBaseSheet> {
             margin: const EdgeInsets.symmetric(horizontal: 3),
             padding: const EdgeInsets.symmetric(vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.4),
+              color: AppTheme.surfaceRaised,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.accent.withValues(alpha: 0.25)),
+              border: Border.all(color: AppTheme.border),
             ),
-            child: Text('$n', textAlign: TextAlign.center, style: AppTheme.heading(fontSize: 15, color: AppTheme.goldLight)),
+            child: Text('$n', textAlign: TextAlign.center, style: AppTheme.heading(fontSize: 15, color: AppTheme.titleInk)),
           ),
           _step(Icons.add, n < maxN ? () => set(n + (maxN - n >= 100 ? 10 : 1)) : null),
           const SizedBox(width: 4),

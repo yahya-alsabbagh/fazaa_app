@@ -90,7 +90,7 @@ class ResourceIcon extends StatelessWidget {
     if (image != null) {
       return Image.asset(image, width: size, height: size, filterQuality: FilterQuality.medium);
     }
-    final (icon, color) = _resourceGlyphs[resource] ?? (Icons.inventory_2, Colors.white70);
+    final (icon, color) = _resourceGlyphs[resource] ?? (Icons.inventory_2, AppTheme.textMuted);
     return Icon(icon, size: size, color: color);
   }
 }
@@ -112,7 +112,7 @@ String compactNumber(int n) {
   return '${(n / 1000000).toStringAsFixed(1)}M';
 }
 
-/// شريط الموارد: كل مورد بصورته ورصيده المختصر داخل خانة داكنة.
+/// شريط الموارد: كل مورد بصورته ورصيده المختصر داخل خانة كحلية.
 class ResourceBar extends StatelessWidget {
   final ClanService clan;
   final List<String> resources;
@@ -136,7 +136,8 @@ class ResourceBar extends StatelessWidget {
   }
 }
 
-/// خانة مورد واحد: الصورة بارزة على الحافة والرقم بجانبها.
+/// خانة مورد واحد: الصورة بارزة على الحافة والرقم الأبيض بجانبها، على خانة
+/// كحلية تُقرأ فوق الخريطة وفوق الألواح الفاتحة وشريط العنوان.
 class ResourceAmount extends StatelessWidget {
   final String resource;
   final int amount;
@@ -148,9 +149,9 @@ class ResourceAmount extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 2, 3, 2),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.5),
+        color: AppTheme.headerBottom.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.18)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -159,7 +160,7 @@ class ResourceAmount extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             compactNumber(amount),
-            style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)
+            style: AppTheme.heading(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.onHeader)
                 .copyWith(height: 1.2),
           ),
         ],
@@ -182,7 +183,7 @@ Widget unitPortrait(String unitId, {double size = 64, bool locked = false, int? 
       size: size,
       locked: locked,
       level: level,
-      tint: const Color(0xFF5E6646),
+      tint: const Color(0xFFE3F0E2),
     );
 
 /// صورة المبنى بإطارها ومستواه.
@@ -201,7 +202,7 @@ Widget towerPortrait(String towerId, {double size = 64, int? level, bool locked 
       size: size,
       level: level,
       locked: locked,
-      tint: const Color(0xFF55604F),
+      tint: const Color(0xFFE6ECF4),
     );
 
 /// شرائح الكلفة: صورة كل مورد والكمية، والناقص منها بالأحمر مع رصيدك.
@@ -259,9 +260,9 @@ class _CostChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 2, 4, 2),
       decoration: BoxDecoration(
-        color: short ? AppTheme.dangerFill.withValues(alpha: 0.25) : Colors.black.withValues(alpha: 0.32),
+        color: short ? AppTheme.dangerFill.withValues(alpha: 0.14) : AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: short ? AppTheme.danger.withValues(alpha: 0.8) : AppTheme.accent.withValues(alpha: 0.18)),
+        border: Border.all(color: short ? AppTheme.danger.withValues(alpha: 0.8) : AppTheme.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -310,7 +311,7 @@ class TimedProgress extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 12.5))),
+            Expanded(child: Text(label, style: const TextStyle(color: AppTheme.textPrimary, fontSize: 12.5))),
             Text(
               'باقي ${formatDuration(completeAt.difference(now))}',
               style: const TextStyle(color: AppTheme.accent, fontSize: 12.5, fontWeight: FontWeight.bold),
@@ -324,7 +325,7 @@ class TimedProgress extends StatelessWidget {
   }
 }
 
-/// إطار الورقة السفلية: لوح داكن بحافة ذهبية بالأعلى ومقبض سحب.
+/// إطار الورقة السفلية: لوح ثلجي بحافة زرقاء بالأعلى ومقبض سحب.
 class GameSheetFrame extends StatelessWidget {
   final Widget child;
   const GameSheetFrame({super.key, required this.child});
@@ -341,19 +342,18 @@ class GameSheetFrame extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [AppTheme.goldLight, AppTheme.goldDeep, AppTheme.frameDark],
-            stops: [0, 0.006, 0.02],
+            colors: [AppTheme.headerTop, AppTheme.headerBottom],
           ),
-          boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, -4))],
+          boxShadow: [BoxShadow(color: AppTheme.shadow, blurRadius: 16, offset: Offset(0, -4))],
         ),
-        padding: const EdgeInsets.only(top: 2.5),
+        padding: const EdgeInsets.only(top: 3.5),
         child: Container(
           decoration: const BoxDecoration(
             borderRadius: radius,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF34322A), AppTheme.scaffoldBg],
+              colors: [AppTheme.panelTop, AppTheme.surface],
               stops: [0, 0.3],
             ),
           ),
@@ -387,7 +387,7 @@ class GameSheetFrame extends StatelessWidget {
   }
 }
 
-/// شريط تقدّم ذهبي بإطار داكن.
+/// شريط تقدّم ملوّن بإطار كحلي.
 class GameProgressBar extends StatelessWidget {
   final double value;
   final double height;
@@ -399,9 +399,9 @@ class GameProgressBar extends StatelessWidget {
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: AppTheme.frameDark,
+        color: const Color(0xFFC6D7E6),
         borderRadius: BorderRadius.circular(height),
-        border: Border.all(color: Colors.black, width: 1),
+        border: Border.all(color: AppTheme.frameDark, width: 1),
       ),
       child: LayoutBuilder(
         builder: (context, c) => Align(
@@ -437,7 +437,7 @@ class SheetMessage extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
