@@ -48,7 +48,7 @@ class BattleReportsList extends StatelessWidget {
                     height: 44,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.35),
+                      color: color.withValues(alpha: 0.12),
                       border: Border.all(color: color.withValues(alpha: 0.8), width: 1.5),
                     ),
                     child: Icon(
@@ -126,7 +126,7 @@ class BattleReportSheet extends StatelessWidget {
           children: [
             _ResultBanner(
               text: !r.isBattle ? 'رجع الجيش' : (r.won ? 'انتصار' : 'هزيمة'),
-              color: !r.isBattle ? AppTheme.steel : (r.won ? AppTheme.successFill : AppTheme.dangerFill),
+              color: !r.isBattle ? AppTheme.accent : (r.won ? AppTheme.successFill : AppTheme.dangerFill),
               icon: !r.isBattle ? Icons.undo : (r.won ? Icons.emoji_events : Icons.heart_broken),
             ),
             const SizedBox(height: 8),
@@ -346,7 +346,7 @@ class _ResultBanner extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: AppTheme.goldLight, size: 30),
+          Icon(icon, color: AppTheme.titleInk, size: 30),
           const SizedBox(width: 10),
           Text(
             text,

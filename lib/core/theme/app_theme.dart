@@ -1,82 +1,105 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// الهوية البصرية لفزعة: الطابع العسكري الدافئ (المواصفات 0.2).
-/// ألواح زيتونية داكنة، ولمسات رملية وذهبية، وأزرار ممتلئة بلا توهج.
+/// الهوية البصرية لفزعة: الطابع الثلجي المشرق (المواصفات د26).
+/// ألواح فاتحة بيضاء مزرقة بنص كحلي، وأشرطة عناوين كحلية بنص أبيض، وأزرار
+/// بارزة ملونة: أزرق للأساسي، وأخضر للتأكيد، وأحمر للخطر، وبرتقالي ذهبي للمميز.
 /// كل لون في الواجهة يُؤخذ من هنا باسمه الوظيفي.
 class AppTheme {
   AppTheme._(); // prevent instantiation
 
   // ── الأرضيات ─────────────────────────────────────────────
-  static const Color scaffoldBg = Color(0xFF24231E);
-  static const Color surfaceDark = Color(0xFF34322A); // اللوحات والبطاقات
-  static const Color surfaceRaised = Color(0xFF3F3C30); // عنصر مرفوع داخل لوحة
-  static const Color border = Color(0xFF5C5539);
+  /// خلفية الشاشات: سماوي جليدي فاتح.
+  static const Color scaffoldBg = Color(0xFFD3E4F1);
+
+  /// اللوحات والبطاقات والأوراق.
+  static const Color surface = Color(0xFFEEF5FB);
+
+  /// عنصر مرفوع داخل لوحة (حقول الإدخال والخانات).
+  static const Color surfaceRaised = Color(0xFFFFFFFF);
+
+  /// حدود الحقول والفواصل.
+  static const Color border = Color(0xFFA9C4DA);
 
   // ── النص ─────────────────────────────────────────────────
-  static const Color textPrimary = Color(0xFFEDE3CC);
-  static const Color textMuted = Color(0xFFB5A989);
+  static const Color textPrimary = Color(0xFF1B2F45);
+  static const Color textMuted = Color(0xFF5B718A);
+
+  /// العناوين فوق الألواح الفاتحة.
+  static const Color titleInk = Color(0xFF15375E);
+
+  // ── أشرطة العناوين ───────────────────────────────────────
+  /// شريط العنوان والأشرطة الكحلية (تدرج من الأعلى للأسفل).
+  static const Color headerTop = Color(0xFF2C6299);
+  static const Color headerBottom = Color(0xFF1A4272);
+
+  /// النص فوق الأشرطة الكحلية.
+  static const Color onHeader = Color(0xFFFFFFFF);
+  static const Color onHeaderMuted = Color(0xFFB7D2EA);
 
   // ── الألوان الوظيفية ─────────────────────────────────────
-  /// الرملي الذهبي: العناوين والأيقونات والتحديد والزر الأساسي.
-  static const Color accent = Color(0xFFD9B36C);
+  /// الأزرق المشرق: الأيقونات والتحديد والزر الأساسي وعناوين الأقسام.
+  static const Color accent = Color(0xFF2A84D8);
 
-  /// الذهب والعروض المميزة.
-  static const Color gold = Color(0xFFE0B04A);
+  /// الذهب والعروض المميزة (برتقالي ذهبي).
+  static const Color gold = Color(0xFFF2A223);
 
   /// نص الخطر وأيقوناته، و[dangerFill] لخلفية أزرار الخطر.
-  static const Color danger = Color(0xFFE4806A);
-  static const Color dangerFill = Color(0xFFA8432F);
+  static const Color danger = Color(0xFFD63F2E);
+  static const Color dangerFill = Color(0xFFE5513D);
 
   /// النجاح والتأكيد، و[successFill] لخلفية أزرار التأكيد.
-  static const Color success = Color(0xFF9DBF63);
-  static const Color successFill = Color(0xFF5E7D3A);
-  static const Color successFillDark = Color(0xFF3E5626);
+  static const Color success = Color(0xFF2E963A);
+  static const Color successFill = Color(0xFF4CAF47);
+  static const Color successFillDark = Color(0xFF2F7F33);
 
   /// التنبيه والانشغال.
-  static const Color warning = Color(0xFFE8A04E);
+  static const Color warning = Color(0xFFE07B0E);
 
   /// الجواهر.
-  static const Color gem = Color(0xFFB48CE0);
+  static const Color gem = Color(0xFF8A52D8);
 
-  /// ظل اللوحات والعلامات بدل التوهج.
-  static const Color shadow = Color(0x59000000);
+  /// ظل اللوحات والعلامات (كحلي شفاف بدل الأسود).
+  static const Color shadow = Color(0x3A1E4A78);
 
-  // ── الإطارات المعدنية والأزرار البارزة ─────────────────────
-  /// الحد الخارجي الداكن لكل لوح وزر وإطار صورة.
-  static const Color frameDark = Color(0xFF15130E);
+  // ── الإطارات والأزرار البارزة ─────────────────────────────
+  /// الحد الخارجي الكحلي للأزرار والشارات وإطارات الصور.
+  static const Color frameDark = Color(0xFF1C3A5C);
 
-  /// تدرج اللوح من الأعلى للأسفل.
-  static const Color panelTop = Color(0xFF45412F);
-  static const Color panelBottom = Color(0xFF2B2920);
+  /// الحد الخارجي للألواح: أزرق رمادي أخف من [frameDark].
+  static const Color panelEdge = Color(0xFF7FA4C6);
 
-  /// الذهبي المعدني: فاتح للعناوين واللمعة، وغامق لأسفل التدرج.
-  static const Color goldLight = Color(0xFFF3D98F);
-  static const Color goldDeep = Color(0xFFA87A2E);
+  /// تدرج اللوح من الأعلى للأسفل: أبيض يميل للأزرق.
+  static const Color panelTop = Color(0xFFFBFDFF);
+  static const Color panelBottom = Color(0xFFE2EEF8);
 
-  /// الزر الثانوي (فولاذي).
-  static const Color steel = Color(0xFF4D4A3D);
+  /// الذهبي المعدني: فاتح للمعة، وغامق لأسفل التدرج (الشعارات والمميز).
+  static const Color goldLight = Color(0xFFFFDB73);
+  static const Color goldDeep = Color(0xFFC8741A);
 
-  /// خلفية إطار الصورة: وسط فاتح وأطراف داكنة.
-  static const Color portraitGlow = Color(0xFF6B6146);
-  static const Color portraitEdge = Color(0xFF221F17);
+  /// الزر الثانوي: أبيض جليدي بنص كحلي.
+  static const Color secondaryFill = Color(0xFFF2F8FD);
+
+  /// خلفية إطار الصورة: وسط فاتح وأطراف زرقاء.
+  static const Color portraitGlow = Color(0xFFEAF5FE);
+  static const Color portraitEdge = Color(0xFF8DB4D8);
 
   /// أرقام القتال.
-  static const Color statAttack = Color(0xFFE4806A);
-  static const Color statDefense = Color(0xFF8FB3D9);
-  static const Color statHealth = Color(0xFF9DBF63);
+  static const Color statAttack = Color(0xFFE0503B);
+  static const Color statDefense = Color(0xFF2F7ED0);
+  static const Color statHealth = Color(0xFF3A9A3E);
 
-  /// ألوان رايات العشائر: ألوان قماش وطلاء عسكري هادئة، بلا نيون. القائد
-  /// يختار منها، واللون يُحفظ بوثيقة العشيرة.
+  /// ألوان رايات العشائر: ألوان مشرقة واضحة. القائد يختار منها، واللون يُحفظ
+  /// بوثيقة العشيرة.
   static const List<Color> clanColors = [
-    Color(0xFFB5473A), // طابوقي
-    Color(0xFF7E8C4A), // زيتوني
-    Color(0xFFC9A25A), // رملي
-    Color(0xFF5F7F95), // فولاذي
-    Color(0xFFB8743A), // نحاسي
-    Color(0xFF7D5A7A), // خمري
-    Color(0xFF4E7A6A), // صنوبري
-    Color(0xFF8A8576), // رصاصي
+    Color(0xFFD9473A), // أحمر
+    Color(0xFF4DAA4A), // أخضر
+    Color(0xFFF0AE2E), // ذهبي
+    Color(0xFF2F86DA), // أزرق
+    Color(0xFFF07A2C), // برتقالي
+    Color(0xFF8B57D4), // بنفسجي
+    Color(0xFF22A397), // فيروزي
+    Color(0xFF6F8296), // رصاصي
   ];
 
   // ── الخطوط ───────────────────────────────────────────────
@@ -86,13 +109,13 @@ class AppTheme {
 
   static TextTheme _buildTextTheme() {
     return TextTheme(
-      displayLarge: heading(fontSize: 32, color: accent),
-      displayMedium: heading(fontSize: 24, color: accent),
-      displaySmall: heading(fontSize: 20, fontWeight: FontWeight.w600, color: accent),
-      headlineLarge: heading(fontSize: 18, fontWeight: FontWeight.w600, color: textPrimary),
+      displayLarge: heading(fontSize: 32, color: titleInk),
+      displayMedium: heading(fontSize: 24, color: titleInk),
+      displaySmall: heading(fontSize: 20, fontWeight: FontWeight.w600, color: titleInk),
+      headlineLarge: heading(fontSize: 18, fontWeight: FontWeight.w600, color: titleInk),
       headlineMedium: heading(fontSize: 16, fontWeight: FontWeight.w500, color: textPrimary),
       headlineSmall: heading(fontSize: 14, fontWeight: FontWeight.w500, color: textPrimary),
-      titleLarge: heading(fontSize: 20, color: textPrimary),
+      titleLarge: heading(fontSize: 20, color: titleInk),
       titleMedium: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w700, color: textPrimary),
       titleSmall: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700, color: textPrimary),
       bodyLarge: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w400, color: textPrimary),
@@ -148,24 +171,26 @@ class AppTheme {
   }
 
   // ── الثيم ────────────────────────────────────────────────
-  static ThemeData get darkTheme {
+  static ThemeData get gameTheme {
     final textTheme = _buildTextTheme();
-    // الأزرار بارزة: حد داكن، ولمعة بالأعلى وظل بالأسفل فوق أي لون خلفية.
+    // الأزرار بارزة: حد كحلي، ولمعة بالأعلى وظل بالأسفل فوق أي لون خلفية.
     const buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(10)),
       side: BorderSide(color: frameDark, width: 1.5),
     );
     final buttonText = heading(fontSize: 15, fontWeight: FontWeight.w700);
+    const disabledFill = Color(0xFFBCCCDA);
+    const disabledText = Color(0xFF7488A0);
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       scaffoldBackgroundColor: scaffoldBg,
-      colorScheme: const ColorScheme.dark(
+      colorScheme: const ColorScheme.light(
         primary: accent,
         secondary: successFill,
         error: danger,
-        surface: surfaceDark,
-        onPrimary: scaffoldBg,
+        surface: surface,
+        onPrimary: Colors.white,
         onSecondary: Colors.white,
         onSurface: textPrimary,
       ),
@@ -174,22 +199,22 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: scaffoldBg,
-          disabledBackgroundColor: steel,
-          disabledForegroundColor: textMuted,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: disabledFill,
+          disabledForegroundColor: disabledText,
           elevation: 3,
-          shadowColor: Colors.black,
+          shadowColor: shadow,
           textStyle: buttonText,
           shape: buttonShape,
           minimumSize: const Size(64, 42),
         ).copyWith(backgroundBuilder: _bevel),
       ),
-      // الزر الثانوي فولاذي ممتلئ بنص رملي.
+      // الزر الثانوي أبيض جليدي بنص كحلي.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: steel,
-          foregroundColor: accent,
-          disabledForegroundColor: textMuted,
+          backgroundColor: secondaryFill,
+          foregroundColor: titleInk,
+          disabledForegroundColor: disabledText,
           side: const BorderSide(color: frameDark, width: 1.5),
           textStyle: buttonText,
           shape: buttonShape,
@@ -200,40 +225,47 @@ class AppTheme {
         style: TextButton.styleFrom(foregroundColor: accent, textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: surfaceRaised,
-        contentTextStyle: GoogleFonts.cairo(color: textPrimary),
+        backgroundColor: headerBottom,
+        contentTextStyle: GoogleFonts.cairo(color: onHeader),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: surfaceDark,
+        backgroundColor: surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: border, width: 1.5),
+          side: const BorderSide(color: panelEdge, width: 1.5),
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: surfaceDark),
-      // شريط العنوان: لوح داكن بخط سفلي رملي، والعنوان بخط Changa ذهبي.
+      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: surface),
+      // شريط العنوان: كحلي بنص أبيض بخط Changa.
       appBarTheme: AppBarTheme(
-        backgroundColor: panelBottom,
-        foregroundColor: accent,
+        backgroundColor: headerBottom,
+        foregroundColor: onHeader,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: heading(fontSize: 21, color: goldLight),
-        shape: Border(bottom: BorderSide(color: accent.withValues(alpha: 0.35))),
+        titleTextStyle: heading(fontSize: 21, color: onHeader),
+        iconTheme: const IconThemeData(color: onHeader),
+        actionsIconTheme: const IconThemeData(color: onHeader),
+        shape: const Border(bottom: BorderSide(color: frameDark, width: 1.5)),
       ),
+      // التبويبات تحت شريط العنوان الكحلي.
       tabBarTheme: TabBarThemeData(
-        indicatorColor: accent,
+        indicatorColor: gold,
         indicatorSize: TabBarIndicatorSize.tab,
-        labelColor: goldLight,
-        unselectedLabelColor: textMuted,
+        labelColor: onHeader,
+        unselectedLabelColor: onHeaderMuted,
         labelStyle: heading(fontSize: 14.5),
         unselectedLabelStyle: heading(fontSize: 14.5, fontWeight: FontWeight.w500),
         dividerColor: Colors.transparent,
       ),
-      cardTheme: const CardThemeData(color: surfaceDark),
+      cardTheme: const CardThemeData(color: surface),
       iconTheme: const IconThemeData(color: accent),
       dividerColor: border,
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: accent),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : textMuted),
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? success : border),
+      ),
     );
   }
 }

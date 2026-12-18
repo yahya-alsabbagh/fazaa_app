@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 
-/// قطع الواجهة بطابع ألعاب الحرب: ألواح بإطار معدني، وصور داخل إطارات،
+/// قطع الواجهة بالطابع الثلجي: ألواح فاتحة بإطار أزرق، وصور داخل إطارات،
 /// وشارات مستوى، وأرقام قتال بأيقوناتها. كل الشاشات تبني منها.
 
-/// لوح بإطار معدني: حد خارجي داكن، وخط رملي رفيع بالداخل، وتدرج من الأعلى.
+/// لوح ثلجي: حد خارجي أزرق رمادي، وخط أبيض لامع بالداخل، وتدرج من الأبيض.
 class GamePanel extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final double radius;
 
-  /// لون الخط الداخلي (الافتراضي رملي خفيف). لوح الخطر أو النجاح يلوّنه.
+  /// لون الخط الداخلي (الافتراضي أبيض لامع). لوح الخطر أو النجاح يلوّنه.
   final Color? rim;
   final double opacity;
 
@@ -31,7 +31,7 @@ class GamePanel extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: AppTheme.frameDark.withValues(alpha: opacity),
+        color: AppTheme.panelEdge.withValues(alpha: opacity),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 8, offset: Offset(0, 3))],
       ),
@@ -40,7 +40,9 @@ class GamePanel extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius - 1.5),
-          border: Border.all(color: (rim ?? AppTheme.accent).withValues(alpha: rim == null ? 0.28 : 0.7)),
+          border: rim == null
+              ? Border.all(color: Colors.white.withValues(alpha: 0.9 * opacity), width: 1.2)
+              : Border.all(color: rim!.withValues(alpha: 0.85), width: 2),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -56,7 +58,7 @@ class GamePanel extends StatelessWidget {
   }
 }
 
-/// صورة داخل إطار مربع: خلفية متدرجة من الوسط، وحد داكن وخط رملي، وشارة
+/// صورة داخل إطار مربع: خلفية متدرجة من الوسط، وحد كحلي وخط أبيض، وشارة
 /// مستوى اختيارية بالزاوية. بلا صورة يُرسم [GameEmblem] بالأيقونة.
 class GamePortrait extends StatelessWidget {
   final String? image;
@@ -111,7 +113,7 @@ class GamePortrait extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(size * 0.18 - 1.5),
-                  border: Border.all(color: AppTheme.accent.withValues(alpha: locked ? 0.15 : 0.45)),
+                  border: Border.all(color: Colors.white.withValues(alpha: locked ? 0.3 : 0.85), width: 1.2),
                   gradient: RadialGradient(
                     center: const Alignment(0, -0.2),
                     radius: 0.9,
@@ -125,7 +127,7 @@ class GamePortrait extends StatelessWidget {
           ),
           if (locked)
             const Positioned.fill(
-              child: Center(child: Icon(Icons.lock, color: AppTheme.textPrimary, size: 22)),
+              child: Center(child: Icon(Icons.lock, color: AppTheme.frameDark, size: 22)),
             ),
           if (level != null && !locked)
             Positioned(
@@ -153,7 +155,7 @@ class GameEmblem extends StatelessWidget {
       children: [
         Transform.translate(
           offset: Offset(0, size * 0.05),
-          child: Icon(icon, size: size, color: Colors.black.withValues(alpha: 0.55)),
+          child: Icon(icon, size: size, color: AppTheme.frameDark.withValues(alpha: 0.45)),
         ),
         ShaderMask(
           blendMode: BlendMode.srcIn,
@@ -169,7 +171,7 @@ class GameEmblem extends StatelessWidget {
   }
 }
 
-/// شارة المستوى: رقم ذهبي على لوح داكن بحد رملي.
+/// شارة المستوى: رقم أبيض على لوح كحلي بحد أبيض.
 class LevelBadge extends StatelessWidget {
   final int level;
   final double fontSize;
@@ -180,13 +182,18 @@ class LevelBadge extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: fontSize * 0.6, vertical: 0),
       decoration: BoxDecoration(
-        color: AppTheme.frameDark,
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppTheme.headerTop, AppTheme.headerBottom],
+        ),
         borderRadius: BorderRadius.circular(fontSize),
-        border: Border.all(color: AppTheme.accent, width: 1.2),
+        border: Border.all(color: Colors.white, width: 1.2),
+        boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 3, offset: Offset(0, 1))],
       ),
       child: Text(
         '$level',
-        style: AppTheme.heading(fontSize: fontSize, color: AppTheme.goldLight).copyWith(height: 1.35),
+        style: AppTheme.heading(fontSize: fontSize, color: AppTheme.onHeader).copyWith(height: 1.35),
       ),
     );
   }
@@ -221,8 +228,9 @@ class StatPill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 2, 6, 2),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
+          color: Colors.white.withValues(alpha: 0.75),
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -266,10 +274,7 @@ class SheetTitle extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: AppTheme.heading(fontSize: 21, color: AppTheme.goldLight).copyWith(
-                      height: 1.25,
-                      shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
-                    ),
+                    style: AppTheme.heading(fontSize: 21, color: AppTheme.titleInk).copyWith(height: 1.25),
                   ),
                   if (subtitle != null)
                     Text(subtitle!, style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
@@ -286,7 +291,7 @@ class SheetTitle extends StatelessWidget {
   }
 }
 
-/// خط فاصل رملي يذوب عند الطرفين.
+/// خط فاصل أزرق يذوب عند الطرفين.
 class GoldDivider extends StatelessWidget {
   const GoldDivider({super.key});
 

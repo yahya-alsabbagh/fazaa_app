@@ -172,7 +172,7 @@ class FazaaApp extends StatelessWidget {
       title: AppStrings.appTitle,
       debugShowCheckedModeBanner: false,
       navigatorObservers: [routeObserver],
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.gameTheme,
       home: const SplashScreen(),
     );
   }
@@ -330,7 +330,7 @@ class _SplashScreenState extends State<SplashScreen>
                 width: 180,
                 child: LinearProgressIndicator(
                   color: AppTheme.accent,
-                  backgroundColor: AppTheme.surfaceDark,
+                  backgroundColor: AppTheme.surface,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),

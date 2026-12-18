@@ -160,9 +160,9 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
   Widget _headerChip(Widget icon, String text) => Container(
         padding: const EdgeInsets.fromLTRB(8, 3, 6, 3),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.4),
+          color: AppTheme.surfaceRaised,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.accent.withValues(alpha: 0.2)),
+          border: Border.all(color: AppTheme.border),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           icon,
@@ -193,7 +193,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
       status = 'مقفل';
     }
 
-    Widget row(String title, String text, {Color color = Colors.white}) => Padding(
+    Widget row(String title, String text, {Color color = AppTheme.textPrimary}) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,7 +388,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
             ),
             const SizedBox(width: 8),
             Text('$accrued / $cap',
-                style: TextStyle(color: accrued >= cap ? AppTheme.warning : Colors.white, fontSize: 12)),
+                style: TextStyle(color: accrued >= cap ? AppTheme.warning : AppTheme.textPrimary, fontSize: 12)),
           ],
         ),
         if (accrued >= cap)
@@ -416,7 +416,7 @@ class _MyBaseSheetState extends State<MyBaseSheet> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
+        color: AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppTheme.success.withValues(alpha: 0.3)),
       ),

@@ -37,14 +37,11 @@ class ClanScreen extends StatelessWidget {
 
 AppBar _clanAppBar(BuildContext context, String title, {List<Widget>? actions, PreferredSizeWidget? bottom}) {
   return AppBar(
-    backgroundColor: AppTheme.scaffoldBg,
-    elevation: 0,
-    centerTitle: true,
     leading: IconButton(
-      icon: const Icon(Icons.arrow_forward, color: AppTheme.accent),
+      icon: const Icon(Icons.arrow_forward),
       onPressed: () => Navigator.pop(context),
     ),
-    title: Text(title, style: AppTheme.heading(fontSize: 22, color: AppTheme.goldLight)),
+    title: Text(title, style: AppTheme.heading(fontSize: 22, color: AppTheme.onHeader)),
     actions: actions,
     bottom: bottom,
   );
@@ -75,9 +72,9 @@ class _GuestLocked extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const ClanCrest(color: AppTheme.steel, size: 84, icon: Icons.lock),
+                const ClanCrest(color: AppTheme.textMuted, size: 84, icon: Icons.lock),
                 const SizedBox(height: 14),
-                Text('العشائر للحسابات المسجّلة', style: AppTheme.heading(fontSize: 20, color: AppTheme.goldLight)),
+                Text('العشائر للحسابات المسجّلة', style: AppTheme.heading(fontSize: 20, color: AppTheme.titleInk)),
                 const SizedBox(height: 8),
                 const Text(
                   'سجّل برقم هاتفك حتى تأسس عشيرة أو تنضم لوحدة. تقدمك الحالي يبقى محفوظ.',
@@ -113,8 +110,8 @@ class ClanCrest extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = Color.lerp(color, AppTheme.textPrimary, 0.28)!;
-    final dark = Color.lerp(color, AppTheme.frameDark, 0.55)!;
+    final light = Color.lerp(color, Colors.white, 0.35)!;
+    final dark = Color.lerp(color, AppTheme.frameDark, 0.4)!;
     final letter = (name ?? '').trim().isEmpty ? null : name!.trim().characters.first;
     return SizedBox(
       width: size,
@@ -124,8 +121,8 @@ class ClanCrest extends StatelessWidget {
         children: [
           // الحافة الداكنة
           Icon(Icons.shield, size: size, color: AppTheme.frameDark),
-          // الخط الرملي
-          Icon(Icons.shield, size: size * 0.92, color: AppTheme.accent.withValues(alpha: 0.75)),
+          // الخط الأبيض
+          Icon(Icons.shield, size: size * 0.92, color: Colors.white),
           // جسم الدرع
           ShaderMask(
             blendMode: BlendMode.srcIn,
@@ -135,19 +132,19 @@ class ClanCrest extends StatelessWidget {
               colors: [light, color, dark],
               stops: const [0, 0.45, 1],
             ).createShader(r),
-            child: Icon(Icons.shield, size: size * 0.86, color: AppTheme.textPrimary),
+            child: Icon(Icons.shield, size: size * 0.86, color: Colors.white),
           ),
           Padding(
             padding: EdgeInsets.only(bottom: size * 0.08),
             child: letter != null
                 ? Text(
                     letter,
-                    style: AppTheme.heading(fontSize: size * 0.36, color: AppTheme.goldLight).copyWith(
+                    style: AppTheme.heading(fontSize: size * 0.36, color: Colors.white).copyWith(
                       height: 1,
                       shadows: const [Shadow(color: AppTheme.frameDark, blurRadius: 3, offset: Offset(0, 1.5))],
                     ),
                   )
-                : Icon(icon ?? Icons.groups, size: size * 0.34, color: AppTheme.goldLight),
+                : Icon(icon ?? Icons.groups, size: size * 0.34, color: Colors.white),
           ),
         ],
       ),
@@ -179,13 +176,13 @@ class _ColorSwatches extends StatelessWidget {
                 color: c,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: c.toARGB32() == selected.toARGB32() ? AppTheme.goldLight : AppTheme.frameDark,
+                  color: c.toARGB32() == selected.toARGB32() ? AppTheme.frameDark : Colors.white,
                   width: c.toARGB32() == selected.toARGB32() ? 3 : 2,
                 ),
                 boxShadow: const [BoxShadow(color: AppTheme.shadow, blurRadius: 4, offset: Offset(0, 2))],
               ),
               child: c.toARGB32() == selected.toARGB32()
-                  ? const Icon(Icons.check, color: AppTheme.textPrimary, size: 22)
+                  ? const Icon(Icons.check, color: Colors.white, size: 24)
                   : null,
             ),
           ),
@@ -230,7 +227,7 @@ class _ClanHomeState extends State<_ClanHome> {
         if (clan.isLeader)
           IconButton(
             tooltip: 'تعديل العشيرة',
-            icon: const Icon(Icons.tune, color: AppTheme.accent),
+            icon: const Icon(Icons.tune),
             onPressed: () => _showClanSettings(context),
           ),
       ]),
@@ -341,10 +338,7 @@ class _ClanBanner extends StatelessWidget {
                       clan.clanName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.heading(fontSize: 25, color: AppTheme.goldLight).copyWith(
-                        height: 1.2,
-                        shadows: const [Shadow(color: AppTheme.frameDark, blurRadius: 4, offset: Offset(0, 2))],
-                      ),
+                      style: AppTheme.heading(fontSize: 25, color: AppTheme.titleInk).copyWith(height: 1.2),
                     ),
                     const SizedBox(height: 6),
                     Row(
@@ -493,7 +487,7 @@ class _ClanChatButton extends StatelessWidget {
                 border: Border.all(color: AppTheme.frameDark, width: 1.5),
               ),
               child: const Text('جديد',
-                  style: TextStyle(color: AppTheme.textPrimary, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                  style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800)),
             ),
           ],
         ],
@@ -548,7 +542,7 @@ class _MemberCard extends StatelessWidget {
                         child: Text(
                           player?.name ?? '...',
                           overflow: TextOverflow.ellipsis,
-                          style: AppTheme.heading(fontSize: 16.5, color: AppTheme.goldLight),
+                          style: AppTheme.heading(fontSize: 16.5, color: AppTheme.titleInk),
                         ),
                       ),
                       if (isMe) const Text('  (انت)', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
@@ -597,14 +591,14 @@ class _RankChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (rank) {
-      _Rank.leader => (AppTheme.gold, Icons.workspace_premium, 'القائد'),
+      _Rank.leader => (AppTheme.goldDeep, Icons.workspace_premium, 'القائد'),
       _Rank.deputy => (AppTheme.accent, Icons.military_tech, 'نائب'),
       _Rank.member => (AppTheme.textMuted, Icons.shield_outlined, 'عضو'),
     };
     return Container(
       padding: const EdgeInsets.fromLTRB(7, 1, 7, 2),
       decoration: BoxDecoration(
-        color: AppTheme.frameDark.withValues(alpha: 0.6),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: color.withValues(alpha: 0.6)),
       ),
@@ -751,7 +745,7 @@ class _LeaveButton extends StatelessWidget {
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         backgroundColor: AppTheme.dangerFill,
-                        foregroundColor: AppTheme.textPrimary,
+                        foregroundColor: Colors.white,
                       ),
                       child: Text(dissolve ? 'احلها' : 'اطلع'),
                     ),
@@ -875,9 +869,6 @@ class _ClanPortal extends StatelessWidget {
             ),
           ],
           bottom: TabBar(
-            indicatorColor: AppTheme.accent,
-            labelColor: AppTheme.goldLight,
-            unselectedLabelColor: AppTheme.textMuted,
             labelStyle: AppTheme.heading(fontSize: 16),
             tabs: const [Tab(text: 'انضم لعشيرة'), Tab(text: 'أسّس عشيرة')],
           ),
@@ -974,7 +965,7 @@ class _JoinTabState extends State<_JoinTab> {
                             children: [
                               Text(name,
                                   overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.heading(fontSize: 17, color: AppTheme.goldLight)),
+                                  style: AppTheme.heading(fontSize: 17, color: AppTheme.titleInk)),
                               if (desc.isNotEmpty)
                                 Text(desc,
                                     maxLines: 1,
@@ -1066,7 +1057,7 @@ class _CreateTabState extends State<_CreateTab> {
                   _name.text.trim().isEmpty ? 'اسم عشيرتك' : _name.text.trim(),
                   style: AppTheme.heading(
                     fontSize: 22,
-                    color: _name.text.trim().isEmpty ? AppTheme.textMuted : AppTheme.goldLight,
+                    color: _name.text.trim().isEmpty ? AppTheme.textMuted : AppTheme.titleInk,
                   ),
                 ),
                 const Text('تصير قائدها، وتبدي بـ20 مقعد للأعضاء',

@@ -347,7 +347,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
   Future<void> _maybeUpdateHqLevelBadge(int level) async {
     if (_hqLevelBadgeForLevel == level) return;
     _hqLevelBadgeForLevel = level;
-    final bytes = await MarkerGenerator.createCountdownLabel('$level', fontSize: 24, textColor: AppTheme.goldLight);
+    final bytes = await MarkerGenerator.createCountdownLabel('$level', fontSize: 24, textColor: Colors.white);
     if (!mounted) return;
     setState(() => _hqLevelBadgeBytes = bytes);
   }
@@ -875,7 +875,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
       final left = march.dueAt.difference(DateTime.now());
       final bytes = await MarkerGenerator.createCountdownLabel(
         left.isNegative ? 'معركة!' : _formatCountdown(left),
-        backgroundColor: combat.incoming.contains(march) ? const Color(0xE6A8432F) : const Color(0xE634322A),
+        backgroundColor: combat.incoming.contains(march) ? const Color(0xE6D63F2E) : const Color(0xE61A4272),
       );
       if (!mounted) return;
       _countdownLabelBytes['march_${march.id}'] = bytes;
@@ -1214,7 +1214,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
         convoyRoutes.add(Polyline(
           polylineId: PolylineId('convoy_route_${convoy.id}'),
           points: [base, fieldPos],
-          color: const Color(0xCC4E6B2A),
+          color: const Color(0xCC2E963A),
           width: 2,
           zIndex: 120,
         ));
@@ -1324,7 +1324,7 @@ class _MainMapScreenState extends State<MainMapScreen> with RouteAware {
               // هذا الإعداد يتقدّم على إيقاف الإيماءات أدناه في نسخة الويب، لذلك
               // يُضبط على none صراحةً عندما تكون لوحة أو شاشة فوق الخريطة.
               webGestureHandling: (_isOverlayOpen || _isRoutePushed) ? WebGestureHandling.none : WebGestureHandling.greedy,
-              style: warmMapStyle,
+              style: frostMapStyle,
               onMapCreated: _onMapCreated,
               onCameraMove: (position) {
                 _lastCameraPosition = position;
@@ -1588,9 +1588,7 @@ class _BuildBaseDialog extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 'ابنِ قاعدتك الأساسية!',
-                style: AppTheme.heading(fontSize: 23, color: AppTheme.goldLight).copyWith(
-                  shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
-                ),
+                style: AppTheme.heading(fontSize: 23, color: AppTheme.titleInk),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
@@ -1731,7 +1729,7 @@ class _ConvoySlotsIndicator extends StatelessWidget {
               color: i < active
                   ? AppTheme.accent
                   : i < slots
-                      ? Colors.white60
+                      ? AppTheme.textMuted
                       : AppTheme.gold,
             ),
           ),
@@ -1785,9 +1783,7 @@ class _ResourceFieldSheet extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'حقل $resourceArabicName',
-              style: AppTheme.heading(fontSize: 22, color: AppTheme.goldLight).copyWith(
-                shadows: const [Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 2))],
-              ),
+              style: AppTheme.heading(fontSize: 22, color: AppTheme.titleInk),
             ),
             if (perHarvest > 0)
               Row(
@@ -1931,15 +1927,15 @@ class _ConvoySheetState extends State<_ConvoySheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.4),
+              color: AppTheme.surfaceRaised,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+              border: Border.all(color: AppTheme.border),
             ),
             child: Text(_clock(convoy.nextMilestone.difference(now)),
-                style: AppTheme.heading(fontSize: 30, color: AppTheme.goldLight)),
+                style: AppTheme.heading(fontSize: 30, color: AppTheme.titleInk)),
           ),
           const SizedBox(height: 6),
-          Text(carry, style: const TextStyle(color: Colors.white70, fontSize: 13.5), textAlign: TextAlign.center),
+          Text(carry, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13.5), textAlign: TextAlign.center),
           if (gathering) ...[
             const SizedBox(height: 10),
             GameProgressBar(value: convoy.gatheredFraction, height: 11),
@@ -1981,7 +1977,7 @@ class _ConvoySheetState extends State<_ConvoySheet> {
                 Image.asset('assets/images/types/truck.png', width: 56, height: 42, fit: BoxFit.contain),
                 const SizedBox(width: 8),
                 Text(convoy == null ? 'العربة' : 'عربة $name',
-                    style: AppTheme.heading(fontSize: 21, color: AppTheme.goldLight)),
+                    style: AppTheme.heading(fontSize: 21, color: AppTheme.titleInk)),
                 if (convoy != null) ...[
                   const SizedBox(width: 6),
                   ResourceIcon(convoy.resourceType, size: 26),
@@ -2114,7 +2110,7 @@ class _HoldToHarvestButtonState extends State<_HoldToHarvestButton>
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.enabled ? AppTheme.accent : Colors.grey;
+    final color = widget.enabled ? AppTheme.accent : AppTheme.textMuted;
     return GestureDetector(
       onLongPressDown: (_) => _start(),
       onLongPressUp: _cancel,
@@ -2287,17 +2283,17 @@ class _IncomingAttackBannerState extends State<_IncomingAttackBanner> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
               children: [
-                const Icon(Icons.warning_amber, color: AppTheme.textPrimary, size: 20),
+                const Icon(Icons.warning_amber, color: Colors.white, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'هجوم قادم من ${widget.march.ownerName}${widget.more > 0 ? ' و${widget.more} غيره' : ''}',
-                    style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 Text(left.isNegative ? 'الآن' : clock,
-                    style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
               ],
             ),
           ),
@@ -2324,7 +2320,7 @@ class _ShieldChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: AppTheme.surfaceDark.withValues(alpha: 0.92),
+            color: AppTheme.surface.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppTheme.accent),
           ),

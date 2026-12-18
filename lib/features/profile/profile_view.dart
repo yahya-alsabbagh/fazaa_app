@@ -90,7 +90,7 @@ class _StatusCardState extends State<StatusCard> {
             textDirection: TextDirection.rtl,
             child: TextField(
               controller: controller,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: AppTheme.textPrimary),
               textDirection: TextDirection.rtl,
               decoration: InputDecoration(
                 enabledBorder: const UnderlineInputBorder(
@@ -100,7 +100,7 @@ class _StatusCardState extends State<StatusCard> {
                   borderSide: BorderSide(color: AppTheme.accent, width: 2),
                 ),
                 hintText: 'أدخل الاسم الجديد',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                hintStyle: TextStyle(color: AppTheme.textMuted),
               ),
             ),
           ),
@@ -192,7 +192,7 @@ class _StatusCardState extends State<StatusCard> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(color: AppTheme.danger, width: 3),
-                            color: AppTheme.surfaceDark,
+                            color: AppTheme.surface,
                             image: _profileImageBytes != null
                                 ? DecorationImage(
                                     image: MemoryImage(_profileImageBytes!),
@@ -245,7 +245,7 @@ class _StatusCardState extends State<StatusCard> {
                                     borderRadius: BorderRadius.circular(4),
                                     child: LinearProgressIndicator(
                                       value: widget.powerLevel / 100,
-                                      backgroundColor: AppTheme.surfaceDark,
+                                      backgroundColor: AppTheme.surface,
                                       color: widget.powerLevel > 50
                                           ? AppTheme.accent
                                           : AppTheme.danger,
@@ -257,7 +257,7 @@ class _StatusCardState extends State<StatusCard> {
                                 Text(
                                   '${widget.powerLevel}%',
                                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                        color: Colors.white,
+                                        color: AppTheme.textPrimary,
                                         fontWeight: FontWeight.bold,
                                       ),
                                 ),
@@ -271,7 +271,7 @@ class _StatusCardState extends State<StatusCard> {
                                 Text(
                                   'ID: ${FirebaseAuth.instance.currentUser?.uid.substring(0, 8) ?? "Unknown"}',
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: Colors.white70,
+                                        color: AppTheme.textMuted,
                                       ),
                                 ),
                                 const SizedBox(width: 4),
@@ -308,7 +308,7 @@ class _StatusCardState extends State<StatusCard> {
                                 Text(
                                   '|  العشيرة: ${context.watch<ClanService>().clanName.isNotEmpty ? context.watch<ClanService>().clanName : "غير محدد"}',
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: Colors.white70,
+                                        color: AppTheme.textMuted,
                                       ),
                                 ),
                               ],
@@ -349,7 +349,7 @@ class _StatusCardState extends State<StatusCard> {
                             label: 'خردة: ${resources['electronicScrap'] ?? 0}',
                             color: const Color(0xFF8DB06E),
                           ),
-                          _buildCurrencyItem(icon: Icons.bolt, label: 'طاقة: ${resources['energy'] ?? 0}', color: const Color(0xFFFFD54F)),
+                          _buildCurrencyItem(icon: Icons.bolt, label: 'طاقة: ${resources['energy'] ?? 0}', color: AppTheme.warning),
                           _buildCurrencyItem(icon: Icons.view_in_ar, label: 'فولاذ: ${resources['steel'] ?? 0}', color: const Color(0xFF90A4AE)),
                         ],
                       );
@@ -435,9 +435,9 @@ class _StatusCardState extends State<StatusCard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+        color: AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -446,7 +446,7 @@ class _StatusCardState extends State<StatusCard> {
           const SizedBox(width: 8),
           Text(
             label,
-            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -457,9 +457,9 @@ class _StatusCardState extends State<StatusCard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+        color: AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -468,7 +468,7 @@ class _StatusCardState extends State<StatusCard> {
           const SizedBox(width: 8),
           Text(
             label,
-            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -479,9 +479,9 @@ class _StatusCardState extends State<StatusCard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.7),
+        color: AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(
         children: [
@@ -494,11 +494,11 @@ class _StatusCardState extends State<StatusCard> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
                 ),
                 Text(
                   value,
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16),
+                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ],
             ),
@@ -515,7 +515,7 @@ class _StatusCardState extends State<StatusCard> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: AppTheme.surfaceDark.withValues(alpha: 0.8),
+          color: AppTheme.surface.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: color),
           boxShadow: [
@@ -533,7 +533,7 @@ class _StatusCardState extends State<StatusCard> {
             const SizedBox(width: 8),
             Text(
               label,
-              style: TextStyle(color: color, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -603,9 +603,9 @@ class _StatusCardState extends State<StatusCard> {
                           child: Text(
                             _currentName,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTheme.heading(fontSize: 16, color: AppTheme.goldLight).copyWith(
+                            style: AppTheme.heading(fontSize: 16, color: AppTheme.titleInk).copyWith(
                               height: 1.2,
-                              shadows: const [Shadow(color: Colors.black, blurRadius: 3, offset: Offset(0, 1))],
+                              
                             ),
                           ),
                         ),

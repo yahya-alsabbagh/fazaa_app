@@ -36,7 +36,7 @@ class GuestBanner extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
             decoration: BoxDecoration(
-              color: AppTheme.frameDark.withValues(alpha: 0.85),
+              color: AppTheme.surfaceRaised.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppTheme.warning.withValues(alpha: 0.55)),
             ),

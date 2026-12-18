@@ -20,24 +20,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          'الإعدادات ⚙️',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppTheme.accent,
-                fontWeight: FontWeight.bold,
-              ),
-        ),
-        iconTheme: const IconThemeData(color: AppTheme.accent),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1.0),
-          child: Container(
-            color: AppTheme.accent.withValues(alpha: 0.5),
-            height: 1.0,
-          ),
-        ),
+        title: const Text('الإعدادات'),
       ),
       body: Directionality(
         textDirection: TextDirection.rtl,
@@ -84,9 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+        color: AppTheme.surfaceRaised,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: SwitchListTile(
         title: Row(
@@ -96,17 +79,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               title,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
+                    color: AppTheme.textPrimary,
                   ),
             ),
           ],
         ),
         value: value,
         onChanged: onChanged,
-        activeColor: AppTheme.accent,
-        activeTrackColor: AppTheme.accent.withValues(alpha: 0.3),
-        inactiveThumbColor: Colors.grey,
-        inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
       ),
     );
   }
@@ -125,16 +104,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: AppTheme.surfaceDark,
-          title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.white)),
+          backgroundColor: AppTheme.surface,
+          title: const Text('تسجيل الخروج', style: TextStyle(color: AppTheme.textPrimary)),
           content: const Text(
             'راح تطلع من حسابك وترجع لشاشة الدخول. بياناتك محفوظة بالحساب وترجعلك لما تدخل بنفس الرقم.',
-            style: TextStyle(color: Colors.white70),
+            style: TextStyle(color: AppTheme.textMuted),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
+              child: const Text('إلغاء', style: TextStyle(color: AppTheme.textMuted)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -163,21 +142,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
         decoration: BoxDecoration(
-          color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+          color: AppTheme.surfaceRaised,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white24),
+          border: Border.all(color: AppTheme.border),
         ),
         child: Column(
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.logout, color: Colors.white70),
+                const Icon(Icons.logout, color: AppTheme.textMuted),
                 const SizedBox(width: 12),
                 Text(
                   'تسجيل الخروج',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
+                        color: AppTheme.textPrimary,
                         fontWeight: FontWeight.bold,
                       ),
                 ),
@@ -187,7 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               phone,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
             ),
           ],
         ),
@@ -204,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
         decoration: BoxDecoration(
-          color: AppTheme.surfaceDark.withValues(alpha: 0.5),
+          color: AppTheme.surfaceRaised,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppTheme.danger.withValues(alpha: 0.5)),
           boxShadow: [
